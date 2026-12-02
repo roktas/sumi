@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://sevgi.roktas.dev/sitemap.xml
+Sitemap: https://sumi.alef.tr/sitemap.xml

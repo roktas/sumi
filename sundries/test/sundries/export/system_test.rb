@@ -4,19 +4,21 @@ require "tmpdir"
 
 require_relative "../../test_helper"
 
-module Sevgi
+module Sumi
   module Sundries
     module Export
       class SystemTest < Minitest::Test
-        def test_a5ona4_runs_pdfcpu_nup
+        def test_a5_on_a4_runs_pdfcpu_nup
           result = capture_sh do
-            Export.a5ona4("in.pdf", "out.pdf")
+            Export.a5_on_a4("in.pdf", "out.pdf")
           end
 
           assert_equal(
             [
               "pdfcpu",
               "nup",
+              "--conf",
+              "disable",
               "--",
               "form:A4L, border:off",
               "out.pdf",
@@ -25,6 +27,39 @@ module Sevgi
             ],
             result[:sh].first
           )
+        end
+
+        def test_a5_on_a4_bang_replaces_input
+          Dir.mktmpdir do |dir|
+            infile = File.join(dir, "in.pdf")
+            File.write(infile, "old")
+
+            Export.stub(
+              :a5_on_a4,
+              -> (_infile, outfile) {
+                refute_path_exists(outfile)
+                File.write(outfile, "new")
+              }
+            ) do
+              Export.a5_on_a4!(infile)
+            end
+
+            assert_equal("new", File.read(infile))
+          end
+        end
+
+        def test_a5_on_a4_bang_cleans_up_temp_on_failure
+          Dir.mktmpdir do |dir|
+            infile = File.join(dir, "in.pdf")
+            File.write(infile, "old")
+
+            Export.stub(:a5_on_a4, -> (*) { raise ::Sumi::Error, "pdfcpu failed" }) do
+              assert_raises(::Sumi::Error) { Export.a5_on_a4!(infile) }
+            end
+
+            assert_equal("old", File.read(infile))
+            assert_equal(["in.pdf"], Dir.children(dir))
+          end
         end
 
         def test_rsvg_defaults_to_pdf_output
@@ -48,7 +83,7 @@ module Sevgi
           end
         end
 
-        def test_rsvg_builds_options
+        def test_rsvg_builds_command_options
           Dir.mktmpdir do |dir|
             infile = svg_file(dir)
             outfile = File.join(dir, "out.png")
@@ -96,7 +131,39 @@ module Sevgi
             end
 
             refute_equal(infile, args.last)
+            assert_equal(dir, File.dirname(args.last))
+            refute_path_exists(args.last)
             assert_includes(seen, "<style>rect { fill: red; }</style>")
+          end
+        end
+
+        def test_rsvg_keeps_relative_images_when_adding_css
+          skip("rsvg-convert is unavailable") unless F.executable?("rsvg-convert")
+          require "cairo"
+
+          Dir.mktmpdir do |dir|
+            image = Cairo::ImageSurface.new(:argb32, 8, 8)
+            context = Cairo::Context.new(image)
+            context.set_source_rgb(1, 0, 0)
+            context.paint
+            image.write_to_png(File.join(dir, "red.png"))
+            source = File.join(dir, "input.svg")
+            File.write(
+              source,
+              <<~SVG
+                <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="8" height="8">
+                  <image xlink:href="red.png" width="8" height="8"/>
+                </svg>
+              SVG
+            )
+
+            [nil, "rect { fill: blue; }"].each do |css|
+              output = File.join(dir, "out.png")
+              Export.rsvg(source, output, css:)
+              surface = Cairo::ImageSurface.from_png(output)
+              pixel = surface.data.unpack1("L", offset: (4 * surface.stride) + 16)
+              assert_equal(0xff0000, pixel & 0xffffff)
+            end
           end
         end
 
@@ -171,6 +238,20 @@ module Sevgi
           end
         end
 
+        def test_inkscape_omits_nil_options
+          Dir.mktmpdir do |dir|
+            infile = svg_file(dir)
+            outfile = File.join(dir, "out.pdf")
+
+            result = capture_system_commands do
+              Export.inkscape(infile, outfile, background: nil, opacity: nil)
+            end
+
+            refute_includes(result[:sh].first, "--export-background=")
+            refute_includes(result[:sh].first, "--export-background-opacity=")
+          end
+        end
+
         def test_inkscape_injects_css_into_temp_input
           Dir.mktmpdir do |dir|
             infile = svg_file(dir)
@@ -192,12 +273,39 @@ module Sevgi
           end
         end
 
-        def test_unite_runs_pdfunite
+        def test_system_exports_reject_failed_css_insertion
+          Dir.mktmpdir do |dir|
+            infile = File.join(dir, "input.svg")
+            File.write(infile, "<svg>")
+
+            [Export.method(:inkscape), Export.method(:rsvg)].each do |export|
+              error = assert_raises(ExportError) do
+                export.call(infile, css: "rect { fill: red; }")
+              end
+
+              assert_equal("Cannot insert CSS: expected final </svg> root closing tag", error.message)
+            end
+          end
+        end
+
+        def test_unite_runs_pdfunite_command
           result = capture_sh do
             Export.unite(%w[a.pdf b.pdf], "out.pdf")
           end
 
           assert_equal(["pdfunite", "a.pdf", "b.pdf", "out.pdf"], result[:sh].first)
+        end
+
+        def test_rsvg_and_inkscape_derive_extension_from_format
+          Dir.mktmpdir do |dir|
+            infile = svg_file(dir)
+
+            rsvg_result = capture_system_commands { Export.rsvg(infile, format: :png) }
+            inkscape_result = capture_system_commands { Export.inkscape(infile, format: :png) }
+
+            assert_includes(rsvg_result[:sh].first, "--output=#{File.join(dir, "input.png")}")
+            assert_includes(inkscape_result[:sh].first, "--export-filename=#{File.join(dir, "input.png")}")
+          end
         end
 
         private

@@ -1,8 +1,9 @@
 # frozen_string_literal: true
 
 require_relative "../../test_helper"
+require "bigdecimal"
 
-module Sevgi
+module Sumi
   module Graphics
     module Mixtures
       class TileTest < Minitest::Test
@@ -17,6 +18,14 @@ module Sevgi
           end
 
           assert_match(/\bid\b.*\brequired\b/, error.message)
+        end
+
+        def test_tile_rejects_blank_id
+          ["", "   "].each do |blank|
+            doc = SVG(DOC)
+            assert_raises(ArgumentError) { doc.Tile(blank, nx: 1, dx: 1, ny: 1, dy: 4) }
+            assert_empty(doc.children)
+          end
         end
 
         def test_tile_zero_nx_raises_exception
@@ -41,7 +50,41 @@ module Sevgi
           assert_match(/\bny\b.*\bpositive/, error.message)
         end
 
-        def test_tile_single
+        def test_tile_rejects_invalid_counts
+          [
+            [:nx, "2"],
+            [:nx, 1.5],
+            [:nx, Object.new],
+            [:nx, 0],
+            [:nx, -1],
+            [:ny, "2"],
+            [:ny, 1.5],
+            [:ny, Object.new],
+            [:ny, 0],
+            [:ny, -1]
+          ].each do |field, value|
+            error = assert_raises(ArgumentError) do
+              SVG(DOC) do
+                kwargs = {:nx => 1, :dx => 1, :ny => 1, :dy => 4, field => value}
+                Tile("rect", **kwargs)
+              end
+            end
+
+            assert_match(/\b#{field}\b.*\bpositive integer\b/, error.message)
+          end
+        end
+
+        def test_tile_rejects_non_finite_spacing_and_offsets
+          %i[dx ox dy oy].product(["oops", Complex(1, 2), Float::INFINITY, Float::NAN]).each do |field, value|
+            document = SVG(DOC)
+            arguments = {:nx => 1, :dx => 1, :ox => 0, :ny => 1, :dy => 1, :oy => 0, field => value}
+
+            assert_raises(Sumi::ArgumentError) { document.Tile("rect", **arguments) { rect } }
+            assert_empty(document.children)
+          end
+        end
+
+        def test_tile_renders_single_use
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -59,7 +102,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_offset
+        def test_tile_applies_x_and_y_offsets
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -77,7 +120,27 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_without_block
+        def test_tile_renders_normalized_svg_numbers
+          actual = SVG(DOC) do
+            rect(id: "rect")
+            Tile(
+              "rect",
+              nx: 2,
+              dx: Rational(1, 2),
+              ox: BigDecimal("0.5"),
+              ny: 2,
+              dy: BigDecimal("1.5"),
+              oy: Rational(1, 2)
+            )
+          end
+            .Render()
+
+          assert_match(/id="rect-1-2"[^>]* x="1"/, actual)
+          assert_match(/id="rect-2-1"[^>]* y="2"/, actual)
+          refute_match(%r{(?:1/2|0\.\d+e\d+)}, actual)
+        end
+
+        def test_tile_reuses_existing_element
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -100,7 +163,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_with_block
+        def test_tile_defines_template_from_block
           expected = <<~SVG
             <svg>
               <defs>
@@ -126,7 +189,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_with_proc
+        def test_tile_allows_proc_to_customize_uses
           expected = <<~SVG
             <svg>
               <defs>
@@ -161,30 +224,6 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_bang
-          expected = <<~SVG
-            <svg>
-              <rect id="rect" width="5" height="8"/>
-              <g id="myrect" class="mytile">
-                <use id="myrect-1-1" href="#myrect" class="tile-row-1 tile-row-first tile-col-1 tile-col-first"/>
-                <use id="myrect-1-2" href="#myrect" class="tile-row-1 tile-row-first tile-col-2 tile-col-last" x="1"/>
-                <use id="myrect-2-1" href="#myrect" class="tile-row-2 tile-col-1 tile-col-first" y="4"/>
-                <use id="myrect-2-2" href="#myrect" class="tile-row-2 tile-col-2 tile-col-last" x="1" y="4"/>
-                <use id="myrect-3-1" href="#myrect" class="tile-row-3 tile-row-last tile-col-1 tile-col-first" y="8"/>
-                <use id="myrect-3-2" href="#myrect" class="tile-row-3 tile-row-last tile-col-2 tile-col-last" x="1" y="8"/>
-              </g>
-            </svg>
-          SVG
-            .chomp
-
-          actual = SVG(DOC) do
-            rect(id: "rect", width: 5, height: 8)
-            Tile!("myrect", "mytile", nx: 2, dx: 1, ny: 3, dy: 4)
-          end
-            .Render()
-
-          assert_equal(expected, actual)
-        end
       end
 
       class TileXTest < Minitest::Test
@@ -201,6 +240,14 @@ module Sevgi
           assert_match(/\bid\b.*\brequired\b/, error.message)
         end
 
+        def test_tile_x_rejects_blank_id
+          ["", "   "].each do |blank|
+            doc = SVG(DOC)
+            assert_raises(ArgumentError) { doc.TileX(blank, n: 1, d: 1) }
+            assert_empty(doc.children)
+          end
+        end
+
         def test_tile_x_zero_n_raises_exception
           error = assert_raises(ArgumentError) do
             SVG(DOC) do
@@ -212,7 +259,27 @@ module Sevgi
           assert_match(/\bn\b.*\bpositive/, error.message)
         end
 
-        def test_tile_x_single
+        def test_tile_x_rejects_invalid_counts
+          ["2", 1.5, Object.new, 0, -1].each do |value|
+            error = assert_raises(ArgumentError) do
+              SVG(DOC) { TileX("rect", n: value, d: 1) }
+            end
+
+            assert_match(/\bn\b.*\bpositive integer\b/, error.message)
+          end
+        end
+
+        def test_tile_x_rejects_non_finite_spacing_and_offset
+          %i[d o].product(["oops", Complex(1, 2), Float::INFINITY, Float::NAN]).each do |field, value|
+            document = SVG(DOC)
+            arguments = {:n => 1, :d => 1, :o => 0, field => value}
+
+            assert_raises(Sumi::ArgumentError) { document.TileX("rect", **arguments) { rect } }
+            assert_empty(document.children)
+          end
+        end
+
+        def test_tile_x_renders_single_use
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -230,7 +297,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_x_offset
+        def test_tile_x_applies_offset
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -248,7 +315,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_x_without_block
+        def test_tile_x_reuses_existing_element
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -267,7 +334,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_x_with_block
+        def test_tile_x_defines_template_from_block
           expected = <<~SVG
             <svg>
               <defs>
@@ -315,7 +382,27 @@ module Sevgi
           assert_match(/\bn\b.*\bpositive/, error.message)
         end
 
-        def test_tile_y_single
+        def test_tile_y_rejects_invalid_counts
+          ["2", 1.5, Object.new, 0, -1].each do |value|
+            error = assert_raises(ArgumentError) do
+              SVG(DOC) { TileY("rect", n: value, d: 1) }
+            end
+
+            assert_match(/\bn\b.*\bpositive integer\b/, error.message)
+          end
+        end
+
+        def test_tile_y_rejects_non_finite_spacing_and_offset
+          %i[d o].product(["oops", Complex(1, 2), Float::INFINITY, Float::NAN]).each do |field, value|
+            document = SVG(DOC)
+            arguments = {:n => 1, :d => 1, :o => 0, field => value}
+
+            assert_raises(Sumi::ArgumentError) { document.TileY("rect", **arguments) { rect } }
+            assert_empty(document.children)
+          end
+        end
+
+        def test_tile_y_renders_single_use
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -333,7 +420,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_y_offset
+        def test_tile_y_applies_offset
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -351,7 +438,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_y_multiple
+        def test_tile_y_renders_multiple_uses
           expected = <<~SVG
             <svg>
               <rect id="rect" width="5" height="8"/>
@@ -370,7 +457,7 @@ module Sevgi
           assert_equal(expected, actual)
         end
 
-        def test_tile_y_with_block
+        def test_tile_y_defines_template_from_block
           expected = <<~SVG
             <svg>
               <defs>
@@ -390,6 +477,14 @@ module Sevgi
             .Render()
 
           assert_equal(expected, actual)
+        end
+
+        def test_tile_y_rejects_blank_id
+          ["", "   "].each do |blank|
+            doc = SVG(DOC)
+            assert_raises(ArgumentError) { doc.TileY(blank, n: 1, d: 1) }
+            assert_empty(doc.children)
+          end
         end
       end
     end

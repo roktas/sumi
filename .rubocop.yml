@@ -8,6 +8,7 @@ inherit_mode:
 
 plugins:
   - "rubocop-rubyfmt"
+  - "sumi-appendix"
   - "rubocop-md"
   - "rubocop-packaging"
   - "rubocop-rake"
@@ -15,21 +16,26 @@ plugins:
 Metrics/AbcSize:
   Exclude:
     - "**/test/**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 Metrics/BlockLength:
-  Exclude: 
+  Exclude:
     - "**/test/**/*.rb"
     - "**/*.gemspec"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 Metrics/ClassLength:
-  Exclude: 
+  Exclude:
     - "**/test/**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 Metrics/MethodLength:
-  Exclude: 
+  Exclude:
     - "**/test/**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 
+# Conventional Rake and hyphenated gem entrypoints cannot use snake_case filenames.
+Naming/FileName:
+  Exclude:
+    - "Rakefile"
+    - "appendix/lib/sumi-appendix.rb"
 Naming/MethodName:
   Enabled: false
 Naming/MethodParameterName:
@@ -57,13 +63,22 @@ Style/OptionalBooleanParameter:
   Enabled: false
 Style/ParallelAssignment:
   Enabled: false
+# rubocop-md combines the independent alternatives in this reference.
+Style/CombinableLoops:
+  Exclude:
+    - "appendix/agents/skills/sumi/references/drawing.md"
+
+# Root build and release collaborators must remain in the Rakefile; top-level source directories are component gems.
+Style/OneClassPerFile:
+  Exclude:
+    - "Rakefile"
 
 AllCops:
   NewCops: enable
   SuggestExtensions: false
   Include:
     - "**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
   Exclude:
     - "vendor/**/*"
     - "_/**/*"

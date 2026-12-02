@@ -2,26 +2,32 @@
 
 source "https://rubygems.org"
 
-ruby File.read(File.expand_path(".ruby-version", __dir__)).strip
+ruby ">= 3.4.0"
 
-group :sevgi do
-  gem "sevgi-derender", path: "derender"
-  gem "sevgi-function", path: "function"
-  gem "sevgi-geometry", path: "geometry"
-  gem "sevgi-graphics", path: "graphics"
-  gem "sevgi-showcase", path: "showcase"
-  gem "sevgi-standard", path: "standard"
-  gem "sevgi-sundries", path: "sundries"
+group :sumi do
+  gem "sumi-appendix", path: "appendix"
+  gem "sumi-derender", path: "derender"
+  gem "sumi-function", path: "function"
+  gem "sumi-geometry", path: "geometry"
+  gem "sumi-graphics", path: "graphics"
+  gem "sumi-showcase", path: "showcase"
+  gem "sumi-standard", path: "standard"
+  gem "sumi-sundries", path: "sundries"
 
-  gem "sevgi",          path: "toplevel"
+  gem "sumie", path: "toplevel", require: "sumi"
 end
 
 group :test, :development do
+  gem "bigdecimal"
   gem "bundler", "~> 4.0"
+  gem "cairo"
+  gem "hexapdf", "~> 1.5"
   gem "minitest", "~> 5.27"
   gem "minitest-focus", "~> 1.4"
   gem "minitest-reporters", "~> 1.7"
   gem "rake"
+  gem "rsvg2", ">= 4.3.6"
+  gem "simplecov", "~> 0.22"
 end
 
 group :development do
@@ -30,4 +36,5 @@ group :development do
   gem "rubocop-rake"
   gem "rubocop-rubyfmt", "0.1.1"
   gem "ruby-lsp"
+  gem "yard", "~> 0.9"
 end

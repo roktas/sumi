@@ -1,0 +1,25 @@
+<?xml version="1.0" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="-1 -1 62 62">
+  <rect x="-1" y="-1" width="62" height="62" fill="#222222"/>
+  <style type="text/css">
+    <![CDATA[
+      .active {
+        fill: none;
+        stroke: #e5c39c;
+        stroke-linecap: round;
+        stroke-width: 1.5;
+      }
+      .passive {
+        fill: none;
+        stroke: #52525b;
+        stroke-linecap: round;
+        stroke-width: 1.5;
+      }
+    ]]>
+  </style>
+  <defs>
+    <path id="Logo" d="M42 12 C34 3 15 5 15 18 C15 31 45 28 45 43 C45 56 26 61 16 51"/>
+  </defs>
+  <use id="passive-logo" href="#Logo" class="passive" transform="matrix(-1 0 0 1 60 0)"/>
+  <use id="active-logo" href="#Logo" class="active"/>
+</svg>

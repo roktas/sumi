@@ -2,10 +2,10 @@
 
 require_relative "../test_helper"
 
-module Sevgi
+module Sumi
   module Sundries
     class RulerTest < Minitest::Test
-      def test_interval_construction_success
+      def test_interval_computes_distance_midpoint_and_ticks
         il = Interval.new(3, 4)
 
         [
@@ -29,18 +29,99 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_interval_construction_failure
-        assert_raises(NoMethodError) { Interval.new(Object.new, 4) }
+      def test_interval_exposes_half_ticks_and_counts
+        il = Interval.new(3, 4)
+
+        [
+          [1.5, 4.5, 7.5, 10.5],
+          il.hs,
+          4,
+          il.nds,
+          3,
+          il.nhs
+        ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_ruler_without_waste
+      def test_tick_collections_are_immutable
+        interval = Interval.new(3, 4)
+        ruler = Ruler.new(unit: 1, multiple: 2, brut: 8)
+
+        [interval.ds, interval.hs, ruler.ms].each do |ticks|
+          assert_predicate(ticks, :frozen?)
+          assert_raises(FrozenError) { ticks.clear }
+        end
+      end
+
+      def test_interval_measures_objects_by_length
+        object = Data.define(:length).new(2.5)
+        il = Interval[object, 4]
+
+        [
+          2.5,
+          il.u,
+          10.0,
+          il.d
+        ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+      end
+
+      def test_interval_count_rejects_invalid_lengths
+        interval = Interval.new(3, 4)
+
+        [
+          [/count length must be positive/, 0],
+          [/count length must be positive/, -1],
+          [/count length must be finite/, Float::NAN],
+          [/count length must be finite/, Float::INFINITY],
+          [/count length must be a finite Numeric/, Complex(1, 2)],
+          [/count length must be a finite Numeric/, Class.new(Numeric) { def to_f = raise "conversion failed" }.new],
+          [/count length must be Numeric/, "1"]
+        ].each do |message, length|
+          error = assert_raises(ArgumentError) { interval.count(length) }
+
+          assert_match(message, error.message)
+        end
+      end
+
+      def test_interval_rejects_invalid_unit_lengths
+        [
+          [/unit length must be positive/, 0],
+          [/unit length must be positive/, -1],
+          [/unit length must be finite/, Float::NAN],
+          [/unit length must be finite/, Float::INFINITY],
+          [/unit length must be a finite Numeric/, Complex(1, 2)],
+          [/unit length must be a finite Numeric/, Class.new(Numeric) { def to_f = raise "conversion failed" }.new],
+          [/unit length must be Numeric/, length_object("1")],
+          [/unit length must be Numeric/, length_object(nil)],
+          [/Object#length must be implemented/, Object.new]
+        ].each do |message, unit|
+          error = assert_raises(ArgumentError) { Interval.new(unit, 4) }
+
+          assert_match(message, error.message)
+        end
+      end
+
+      def test_interval_rejects_invalid_count
+        [
+          -1,
+          1.5,
+          Float::NAN,
+          Float::INFINITY,
+          "1"
+        ].each do |count|
+          error = assert_raises(ArgumentError) { Interval.new(1, count) }
+
+          assert_match(/count must be a non-negative Integer/, error.message)
+        end
+      end
+
+      def test_ruler_fits_without_waste
         r = Ruler.new(unit: 1.0, multiple: 10, brut: 150.0)
 
         assert(r.sub.is_a?(Interval))
 
         [
           0.0,
-          r.margin,
+          r.start,
           0.0,
           r.waste,
           10.0,
@@ -56,7 +137,109 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_ruler_sub
+      def test_ruler_fits_decimal_intervals_without_rounding_loss
+        [
+          [Ruler, 1, 0.3, [3, 3, 0.3]],
+          [Ruler, 9, 6.31, [7, 63, 6.3]],
+          [RulerEven, 9, 6.31, [6, 54, 5.4]]
+        ].each do |type, multiple, brut, (major, minor, distance)|
+          ruler = type.new(unit: 0.1, multiple:, brut:)
+          queries = %i[d ds h hs ms nds nhs waste margins]
+          before = queries.map { ruler.public_send(it) }
+          expanded = ruler.expand
+
+          assert_equal(major, ruler.n)
+          assert_in_delta(distance, ruler.d)
+          assert_equal(minor, expanded.n)
+          assert_in_delta(distance, ruler.ms.last)
+          assert_equal(ruler.margins, expanded.margins)
+          assert_equal(brut, expanded.brut)
+          assert_equal(1, expanded.sn)
+          assert_instance_of(type, expanded)
+          assert_equal(minor + 1, expanded.ds.size)
+          assert_equal(minor, expanded.hs.size)
+          assert_equal(minor, expanded.nds)
+          assert_equal(minor - 1, expanded.nhs)
+          assert_equal(expanded.ds, expanded.ms)
+          assert_equal(before, queries.map { ruler.public_send(it) })
+        end
+      end
+
+      def test_ruler_handles_zero_fitting_span
+        [Ruler, RulerEven].each do |type|
+          r = type.new(unit: 10, multiple: 10, brut: 20, margins: [10])
+
+          [
+            0,
+            r.n,
+            0.0,
+            r.d,
+            20.0,
+            r.waste,
+            10.0,
+            r.start,
+            [0.0],
+            r.ds,
+            [],
+            r.hs
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        end
+      end
+
+      def test_rulers_reject_slightly_negative_fitting_span
+        [Ruler, RulerEven].each do |type|
+          error = assert_raises(ArgumentError) do
+            type.new(unit: 10, multiple: 10, brut: 5, margins: [3])
+          end
+
+          assert_match(/fitting span must not be negative/, error.message)
+        end
+      end
+
+      def test_ruler_rejects_invalid_dimensions
+        [
+          [/brut must be non-negative/, {brut: -1, unit: 1, multiple: 1}],
+          [/brut must be finite/, {brut: Float::NAN, unit: 1, multiple: 1}],
+          [/brut must be finite/, {brut: Float::INFINITY, unit: 1, multiple: 1}],
+          [/brut must be a finite Numeric/, {brut: Complex(1, 2), unit: 1, multiple: 1}],
+          [
+            /brut must be a finite Numeric/,
+            {brut: Class.new(Numeric) { def to_f = raise "conversion failed" }.new, unit: 1, multiple: 1}
+          ],
+          [/brut must be Numeric/, {brut: "10", unit: 1, multiple: 1}],
+          [/unit must be positive/, {brut: 10, unit: 0, multiple: 1}],
+          [/unit must be positive/, {brut: 10, unit: -1, multiple: 1}],
+          [/unit must be finite/, {brut: 10, unit: Float::NAN, multiple: 1}],
+          [/unit must be finite/, {brut: 10, unit: Float::INFINITY, multiple: 1}],
+          [/unit must be a finite Numeric/, {brut: 10, unit: Complex(1, 2), multiple: 1}],
+          [
+            /unit must be a finite Numeric/,
+            {brut: 10, unit: Class.new(Numeric) { def to_f = raise "conversion failed" }.new, multiple: 1}
+          ],
+          [/unit must be Numeric/, {brut: 10, unit: "1", multiple: 1}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: 0}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: -1}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: 1.5}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: Float::NAN}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: Float::INFINITY}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: Complex(1, 2)}],
+          [/multiple must be a positive Integer/, {brut: 10, unit: 1, multiple: "1"}],
+          [/margins must contain one or two/, {brut: 10, unit: 1, multiple: 1, margins: []}],
+          [/margins must contain one or two/, {brut: 10, unit: 1, multiple: 1, margins: [1, 2, 3]}],
+          [/margin must be non-negative/, {brut: 10, unit: 1, multiple: 1, margins: [-1]}],
+          [/margin must be finite/, {brut: 10, unit: 1, multiple: 1, margins: [Float::NAN]}],
+          [/margin must be finite/, {brut: 10, unit: 1, multiple: 1, margins: [Float::INFINITY]}],
+          [/margin must be a finite Numeric/, {brut: 10, unit: 1, multiple: 1, margins: [Complex(1, 2)]}],
+          [/margin must be Numeric/, {brut: 10, unit: 1, multiple: 1, margins: ["1"]}],
+          [/fitting span must not be negative/, {brut: 10, unit: 1, multiple: 1, margins: [6]}]
+        ].each do |message, kwargs|
+          error = assert_raises(ArgumentError) { Ruler.new(**kwargs) }
+
+          assert_match(message, error.message)
+        end
+      end
+
+      def test_ruler_exposes_subinterval
         r = Ruler.new(unit: 1.0, multiple: 10, brut: 150.0)
 
         assert(r.sub.is_a?(Interval))
@@ -96,8 +279,8 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_ruler_with_waste
-        r = Ruler.new(unit: 1.0, multiple: 10, brut: 195.0, margin: 15)
+      def test_ruler_distributes_waste_to_margins
+        r = Ruler.new(unit: 1.0, multiple: 10, brut: 195.0, margins: [15])
 
         [
           10.0,
@@ -107,7 +290,7 @@ module Sevgi
           160.0,
           r.d,
           17.5,
-          r.margin,
+          r.start,
           35.0,
           r.waste,
           80.0,
@@ -117,8 +300,17 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_ruler_even_with_waste
-        r = RulerEven.new(unit: 1.0, multiple: 10, brut: 195.0, margin: 18)
+      def test_ruler_preserves_asymmetric_margin_difference
+        r = Ruler.new(unit: 1.0, multiple: 10, brut: 195.0, margins: [10, 20])
+
+        assert_equal([12.5, 22.5], r.margins)
+        assert_equal(10.0, r.finish - r.start)
+        assert_equal(r.brut, r.start + r.d + r.finish)
+        assert_predicate(r.margins, :frozen?)
+      end
+
+      def test_ruler_even_balances_waste
+        r = RulerEven.new(unit: 1.0, multiple: 10, brut: 195.0, margins: [18])
 
         [
           10.0,
@@ -128,7 +320,7 @@ module Sevgi
           140.0,
           r.d,
           27.5,
-          r.margin,
+          r.start,
           55.0,
           r.waste,
           70.0,
@@ -138,8 +330,8 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_ruler_expand
-        r = Ruler.new(unit: 1.0, multiple: 10, brut: 195.0, margin: 15).expand
+      def test_ruler_expand_flattens_subinterval
+        r = Ruler.new(unit: 1.0, multiple: 10, brut: 195.0, margins: [15]).expand
 
         assert(r.is_a?(Ruler))
         assert(r.sub.is_a?(Interval))
@@ -324,6 +516,17 @@ module Sevgi
           r.ds
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
+
+      def test_ruler_clamps_two_ulp_overshoot_for_grid_canvas
+        ruler = Ruler.new(brut: 3.3, unit: 0.1, multiple: 3)
+
+        assert_equal([0.0, 0.0, 0.0], [ruler.start, ruler.finish, ruler.waste])
+        assert_equal([0.0, 0.0, 0.0, 0.0], Grid[ruler, ruler].canvas.margin.to_a)
+      end
+
+      private
+
+      def length_object(length) = Data.define(:length).new(length)
     end
   end
 end

@@ -1,0 +1,36 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+module Logo
+  extend SVG::Module
+
+  LOGO = "M42 12 C34 3 15 5 15 18 C15 31 45 28 45 43 C45 56 26 61 16 51"
+
+  STYLE = {
+    ".active" => {
+      fill: "none", stroke: "purple", "stroke-linecap": "round", "stroke-width": 1.5
+    },
+    ".passive" => {
+      fill: "none", stroke: "lightgrey", "stroke-linecap": "round", "stroke-width": 1.5
+    }
+  }.freeze
+
+  base do
+    css STYLE
+    defs { path id: "Logo", d: LOGO }
+  end
+
+  def call
+    negative = use id: "passive-logo", href: "#Logo"
+    negative.Classify :passive
+    negative.Matrix(-1, 0, 0, 1, 60, 0)
+
+    positive = use id: "active-logo", href: "#Logo"
+    positive.Classify :active
+  end
+end
+
+SVG width: 120, height: 120, viewBox: "-1 -1 62 62" do
+  rect x: -1, y: -1, width: 62, height: 62, fill: "white"
+  Call Logo
+end.Save

@@ -1,34 +1,17 @@
 # frozen_string_literal: true
 
+require "simplecov" if ENV["COVERAGE"] == "1"
+
 require "minitest/autorun"
 require "minitest/reporters"
 require "minitest/focus"
 
-require "sevgi/geometry"
-
-unless defined?(TestHelper)
-  module TestHelper
-    def wtf(...)
-      Kernel.puts(...) or Kernel.exit!(0)
-    end
-
-    def wtf!(...)
-      pp(...) or Kernel.exit!(0)
-    end
-
-    def out(actual, file: "/tmp/out", indent: " " * 12)
-      File.write(file, actual.gsub(/^/, indent))
-      Kernel.exit!(0)
-    end
-  end
-
-  Minitest::Test.include(TestHelper)
-end
+require "sumi/geometry"
 
 Minitest::Reporters.use!([Minitest::Reporters::SpecReporter.new])
 
-# rubocop:disable Style/ClassAndModuleChildren
-module Sevgi::Geometry
+# rubocop:disable-next Style/ClassAndModuleChildren
+module Sumi::Geometry
   module Fixtures
     #
     # Rect -> o----3----+------- x
@@ -44,7 +27,7 @@ module Sevgi::Geometry
     #         |
     #         y
     #
-    def line345 = @line345 ||= Line.(Origin, [3.0, 4.0])
+    def line345 = @line345 ||= Line.from_points(Origin, [3.0, 4.0])
 
     def angle345 = @angle345 ||= line345.angle
     def length345 = @length345 ||= line345.length
@@ -67,7 +50,7 @@ module Sevgi::Geometry
     #         |
     #         y
     #
-    def line543 = @line543 ||= Line.([0.0, 4.0], [3.0, 0.0])
+    def line543 = @line543 ||= Line.from_points([0.0, 4.0], [3.0, 0.0])
 
     def angle543 = @angle543 ||= line543.angle
     def length543 = @length543 ||= line543.length
@@ -77,4 +60,3 @@ module Sevgi::Geometry
     def vequ3 = @vequ3 ||= Equation::Linear.vertical(3.0)
   end
 end
-# rubocop:enable Style/ClassAndModuleChildren

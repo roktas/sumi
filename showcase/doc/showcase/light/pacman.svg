@@ -1,0 +1,16 @@
+<?xml version="1.0" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="180" height="90">
+  <rect id="frame" width="180" height="90" rx="5" fill="white"/>
+  <circle id="head" cx="70" cy="45" r="40" fill="purple"/>
+  <circle id="eye" cx="80" cy="23" r="6" fill="white"/>
+  <polygon id="mouth" points="70,45 110,15 110,75" fill="white"/>
+  <symbol id="dot">
+    <title>Dot</title>
+    <circle cx="110" cy="45" r="6" fill="purple"/>
+  </symbol>
+  <g id="dots">
+    <use id="dot-1" href="#dot" class="tile-col-1 tile-col-first"/>
+    <use id="dot-2" href="#dot" class="tile-col-2" x="18"/>
+    <use id="dot-3" href="#dot" class="tile-col-3 tile-col-last" x="36"/>
+  </g>
+</svg>

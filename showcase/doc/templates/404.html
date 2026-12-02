@@ -1,6 +1,4 @@
-{% extends "base.html" %}
-
-{% block hero %}
+{% extends "base.html" %} {% block hero %}
 <style>
   .error-404 {
     display: flex;
@@ -19,7 +17,7 @@
     color: var(--wt-color-accent);
     line-height: 1;
     margin-bottom: 0.5rem;
-    letter-spacing: -0.02em;
+    letter-spacing: 0;
   }
 
   .error-title {
@@ -50,12 +48,14 @@
     border-radius: 6px;
     font-weight: 500;
     text-decoration: none;
-    transition: background-color 0.15s ease, border-color 0.15s ease;
+    transition:
+      background-color 0.15s ease,
+      border-color 0.15s ease;
   }
 
   .error-actions .primary {
     background: var(--wt-color-accent);
-    color: white;
+    color: var(--wt-color-on-accent);
   }
 
   .error-actions .primary:hover {
@@ -74,19 +74,11 @@
 </style>
 <section class="error-404">
   <div class="error-code">404</div>
-  <h1 class="error-title">Sevgi not found</h1>
-  <p class="error-message">
-    Sevgi not found.
-  </p>
+  <h1 class="error-title">Page not found</h1>
+  <p class="error-message">The page you requested does not exist.</p>
   <div class="error-actions">
-    <a href="/" class="primary">Back to Docs</a>
-    <a href="https://github.com/roktas/sevgi" class="secondary">View on GitHub</a>
+    <a href="/" class="primary">Back to Home</a>
+    <a href="https://github.com/roktas/sumi" class="secondary">View on GitHub</a>
   </div>
 </section>
-{% endblock hero %}
-
-{% block toc %}
-{% endblock toc %}
-
-{% block content %}
-{% endblock content %}
+{% endblock hero %} {% block toc %} {% endblock toc %} {% block content %} {% endblock content %}

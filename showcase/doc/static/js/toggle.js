@@ -1,58 +1,59 @@
-// theme.js - save to /js/ folder
-(function() {
-  var html = document.documentElement;
-  var syntaxLight = document.getElementById('syntax-light');
-  var syntaxDark = document.getElementById('syntax-dark');
+(function () {
+  const root = document.documentElement;
+  const syntaxLight = document.getElementById("syntax-light");
+  const syntaxDark = document.getElementById("syntax-dark");
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
-  function updateSyntaxTheme(theme) {
-    if (syntaxLight && syntaxDark) {
-      if (theme === 'dark') {
-        syntaxLight.disabled = true;
-        syntaxDark.disabled = false;
-      } else {
-        syntaxLight.disabled = false;
-        syntaxDark.disabled = true;
-      }
+  function readTheme() {
+    try {
+      return localStorage.getItem("theme");
+    } catch {
+      return null;
     }
   }
 
-  var saved = localStorage.getItem('theme');
-  if (saved) {
-    html.setAttribute('data-theme', saved);
-    updateSyntaxTheme(saved);
-  } else {
-    var systemTheme = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-    updateSyntaxTheme(systemTheme);
+  function saveTheme(theme) {
+    try {
+      localStorage.setItem("theme", theme);
+    } catch {
+      // Ignore storage failures in restricted contexts.
+    }
   }
-  
-  function getEffectiveTheme() {
-    var attr = html.getAttribute('data-theme');
-    if (attr) return attr;
-    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+
+  function activeTheme() {
+    return root.dataset.theme || (systemDark.matches ? "dark" : "light");
   }
-  
-  function toggle() {
-    var current = getEffectiveTheme();
-    var next = current === 'dark' ? 'light' : 'dark';
-    
-    html.setAttribute('data-theme', next);
-    localStorage.setItem('theme', next);
-    updateSyntaxTheme(next);
+
+  function syncButtons() {
+    const dark = activeTheme() === "dark";
+    const label = dark ? "Switch to light theme" : "Switch to dark theme";
+    for (const button of document.querySelectorAll(".theme-toggle")) {
+      button.setAttribute("aria-pressed", String(dark));
+      button.setAttribute("aria-label", label);
+      button.title = label;
+    }
   }
-  
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', init);
-  } else {
-    init();
+
+  function applyTheme(theme) {
+    root.dataset.theme = theme;
+    if (syntaxLight) syntaxLight.media = theme === "light" ? "all" : "not all";
+    if (syntaxDark) syntaxDark.media = theme === "dark" ? "all" : "not all";
+    syncButtons();
   }
-  
-  function init() {
-    // BURASI DEĞİŞTİ: querySelector yerine querySelectorAll
-    // Sayfadaki tüm tema butonlarını (hem mobil hem masaüstü) bulup olay ekliyoruz.
-    var btns = document.querySelectorAll('.theme-toggle');
-    btns.forEach(function(btn) {
-      btn.removeEventListener('click', toggle);
-      btn.addEventListener('click', toggle);
-    });
-  }
+
+  const saved = readTheme();
+  if (saved === "light" || saved === "dark") applyTheme(saved);
+
+  document.addEventListener("DOMContentLoaded", () => {
+    syncButtons();
+    for (const button of document.querySelectorAll(".theme-toggle")) {
+      button.addEventListener("click", () => {
+        const next = activeTheme() === "dark" ? "light" : "dark";
+        applyTheme(next);
+        saveTheme(next);
+      });
+    }
+  });
+
+  systemDark.addEventListener("change", syncButtons);
 })();

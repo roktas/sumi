@@ -1,0 +1,10 @@
+# frozen_string_literal: true
+
+require "sumi"
+
+# rubocop:disable-next Style/MixinUsage
+include Sumi
+
+SVG do
+  rect width: 3, height: 5
+end

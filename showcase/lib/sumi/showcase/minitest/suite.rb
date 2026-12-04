@@ -1,0 +1,49 @@
+# frozen_string_literal: true
+
+module Sumi
+  module Showcase
+    # Minitest helpers used by the showcase component.
+    # @api private
+    module Test
+      # Showcase script suite collection.
+      # @api private
+      class Suite
+        # Creates a suite from a showcase root directory.
+        # @param rootdir [String] showcase root directory
+        # @return [void]
+        def initialize(rootdir)
+          @scripts = load(rootdir)
+        end
+
+        # Returns scripts belonging to a suite.
+        # @param suite [String, Symbol] suite name
+        # @return [Array<Sumi::Showcase::Test::Script>]
+        def [](suite)
+          (@cache ||= {})[suite] ||= @scripts.select { |script| script.suite == suite.to_s }
+        end
+
+        # Returns all suite names.
+        # @return [Array<String>]
+        def suites
+          @suites ||= @scripts.map(&:suite).uniq
+        end
+
+        # Returns all discovered showcase scripts.
+        # @return [Array<Sumi::Showcase::Test::Script>]
+        def valids
+          suites.flat_map { self[it] }
+        end
+
+        private
+
+        def load(rootdir)
+          ::Dir
+            .glob("**/*.sumi", base: rootdir)
+            .sort
+            .grep_v(%r{(?:\A|/)(?:_|lib/|library/)})
+            .map { Script.new(::File.join(rootdir, it)) }
+        end
+      end
+    end
+  end
+end

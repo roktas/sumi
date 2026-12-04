@@ -1,0 +1,6 @@
+.bundle/
+/.local/
+/PLAN.md
+/SPEC.md
+.playwright-cli/
+vendor/

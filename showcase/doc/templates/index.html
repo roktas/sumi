@@ -1,52 +1,136 @@
 {% extends "base.html" %}
-
+{% block scripts %}<script src="{{ get_url(path='js/hero.js', cachebust=true) | safe }}" defer></script>{% endblock scripts %}
 {% block hero %}
+<div class="hero">
 <div class="hero-header">
-  <section class="text-center welcome">
-    <h1 class="heading-text" style="font-size: 50px"><a href="#showcase" class="heading-anchor">Sevgi</a></h1>
-    <h3 class="title-text">
-      Toolkit to create SVG content <b style="white-space: nowrap">with Ruby</b>
-    </h3>
-    <div style="display: flex; gap: 1rem; justify-content: center; align-items: center; margin-top: 1.5rem;">
-      <button class="button" onclick="window.scrollTo({top: document.querySelector('main').offsetTop - document.querySelector('header').offsetHeight, behavior: 'smooth'})">Learn More</button>
-      <a href="https://github.com/roktas/sevgi" aria-label="Star on GitHub">
-        <img src="https://img.shields.io/badge/Star-GitHub-black?style=social&logo=github" alt="Star on GitHub">
-      </a>
+  <section class="welcome">
+    <h1 class="heading-text hero-title">Sumi</h1>
+    <p>creates SVG drawings with Ruby</p>
+    <div class="hero-actions">
+      <a class="button" href="/start/">Get started</a>
+      <a class="button button-secondary" href="/dsl/">DSL Catalog</a>
     </div>
   </section>
-  
-  <img class="hero-image" src="{{ get_url(path='img/logo.png') }}" srcset="{{ get_url(path='img/logo.png') }} 1x, {{ get_url(path='img/logo@2x.png') }} 2x" alt="Sevgi logo" decoding="sync" fetchpriority="high">
+
+  <div class="tabs hero-example" data-view="both" role="group" aria-label="Pac-Man example">
+    <div class="hero-controls" hidden>
+      <button type="button" class="hero-playback" aria-label="Play slideshow">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path class="play-icon" d="M8 5l12 7-12 7z" />
+          <path class="pause-icon" d="M9 5v14m6-14v14" />
+        </svg>
+      </button>
+      <button type="button" class="hero-next" aria-label="Show Ruby code">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m9 5 7 7-7 7" />
+        </svg>
+      </button>
+    </div>
+    <div class="hero-slides">
+      <div class="panel svg-panel hero-preview" role="img" aria-label="Pac-Man approaching three dots">
+        {% set preview_view_boxes = load_data(path="data/preview-view-boxes.yml") %}
+        {% set pacman_light = load_data(path="../showcase/light/pacman.svg") | regex_replace(pattern="^<\\?xml[^>]*\\?>\\s*", rep="") | regex_replace(pattern="^(<svg\\b[^>]*?)\\s+viewBox=\"[^\"]*\"([^>]*>)", rep="$1$2") | regex_replace(pattern="^<svg\\b", rep='<svg viewBox="' ~ preview_view_boxes.pacman ~ '"') %}
+        {% set pacman_dark = load_data(path="../showcase/dark/pacman.svg") | regex_replace(pattern="^<\\?xml[^>]*\\?>\\s*", rep="") | regex_replace(pattern="^(<svg\\b[^>]*?)\\s+viewBox=\"[^\"]*\"([^>]*>)", rep="$1$2") | regex_replace(pattern="^<svg\\b", rep='<svg viewBox="' ~ preview_view_boxes.pacman ~ '"') %}
+        <div class="svg-output">
+          <div class="svg-preview theme-light"><template shadowrootmode="open"><style>:host{display:flex;align-items:center;justify-content:center;inline-size:100%;block-size:100%;}svg{display:block;inline-size:100%;block-size:100%;max-inline-size:100%;max-block-size:100%;margin:auto;}</style>{{ pacman_light | safe }}</template></div>
+          <div class="svg-preview theme-dark"><template shadowrootmode="open"><style>:host{display:flex;align-items:center;justify-content:center;inline-size:100%;block-size:100%;}svg{display:block;inline-size:100%;block-size:100%;max-inline-size:100%;max-block-size:100%;margin:auto;}</style>{{ pacman_dark | safe }}</template></div>
+        </div>
+      </div>
+      <div class="panel code-panel hero-code" role="region" aria-label="Ruby code" tabindex="0" inert>
+        {% set preamble = "#!/usr/bin/env -S ruby -S sumi\n# frozen_string_literal: true\n" %}
+        {% for theme in ["light", "dark"] %}
+        {% set ruby = load_data(path="../showcase/" ~ theme ~ "/pacman.sumi") | replace(from=preamble, to="") | trim_start %}
+        <div class="theme-{{ theme }}">
+          {{ ("```ruby\n" ~ ruby ~ "\n```") | markdown | safe }}
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <svg
+    class="hero-image"
+    viewBox="10 -1 40 62"
+    role="img"
+    aria-label="Sumi logo"
+    shape-rendering="geometricPrecision"
+  >
+    <defs>
+      <path
+        id="hero-logo-master"
+        d="m 30,30 c 0,0 18.39,7.089444 18.39,15 C 48.39,52.910556 30,60 30,60 M 30,0 C 30,0 11.61,7.089442 11.61,14.999998 C 11.61,22.910556 30,30 30,30"
+      />
+    </defs>
+    <g fill="none" stroke-linecap="round" stroke-width="1.5">
+      <use
+        href="#hero-logo-master"
+        stroke="var(--wt-logo-passive)"
+        transform="matrix(-1,0,0,1,60,0)"
+      />
+      <use href="#hero-logo-master" stroke="var(--wt-logo-active)" />
+    </g>
+  </svg>
 </div>
 
-<div class="hero-features">
+<section class="hero-features" aria-label="Features">
   <div class="feature-item">
-    <h3>The power of Ruby <i class="fa-solid fa-bolt"></i></h3>
-    <p>Take advantage of Ruby’s elegant programming and computational power to create pixel-perfect graphics without using a vector graphics editor in certain scenarios.</p>
+    <h2>SVG in Ruby</h2>
+    <p>
+      Use familiar SVG elements and attributes directly in Ruby. Your drawing code follows the
+      structure of the SVG it produces.
+    </p>
   </div>
 
   <div class="feature-item">
-    <h3>Rich helpers <i class="fa-solid fa-screwdriver-wrench"></i></h3>
-    <p>Thanks to a mixin based design, you can easily add custom features and use a rich set of methods, especially for tiling, hatching and various geometric operations.</p>
+    <h2>Programmable drawings</h2>
+    <p>
+      Turn data and calculations into drawings with Ruby loops and methods. Run them in an
+      application or as executable <code>.sumi</code> scripts.
+    </p>
   </div>
 
   <div class="feature-item">
-    <h3>Neat output <i class="fa-solid fa-wand-magic-sparkles"></i></h3>
-    <p>Properly indented and informally validated SVG output to satisfy your possible aesthetic obsessions. The code produced is visually comprehensible without artificial bloats.</p>
+    <h2>Reusable components</h2>
+    <p>
+      Define drawing components with parameters and reuse them across documents. Compose them into
+      groups, layers, or SVG symbols.
+    </p>
   </div>
+
+  <div class="feature-item">
+    <h2>Geometry and layout</h2>
+    <p>
+      Calculate intersections and bounds, fit rulers and grids, and hatch shapes. Inspect layout
+      values before you turn them into SVG.
+    </p>
+  </div>
+
+  <div class="feature-item">
+    <h2>SVG round trip</h2>
+    <p>
+      Convert existing SVG into Ruby source or import selected elements. Combine artwork from a
+      visual editor with layouts built in code.
+    </p>
+  </div>
+
+  <div class="feature-item">
+    <h2>Export options</h2>
+    <p>
+      Use the same drawing as SVG in an application or file. Add optional PDF and PNG export for
+      print and raster output.
+    </p>
+  </div>
+</section>
 </div>
-{% endblock hero %}
-
-{% block toc %}
-{% set docs_section = get_section(path="_index.md") %}
-{{ macros::toc_nav(docs_section=docs_section) }}
-{% endblock toc %}
-
-{% block content_id %}showcase{% endblock content_id %}
-
-{% block content %}
-{# Display showcase content directly on homepage #}
-{% set docs_section = get_section(path="_index.md") %}
-{% set showcase = docs_section.pages | filter(attribute="slug", value="showcase") | first %}
-<h1 class="heading-text"><a href="#showcase" class="heading-anchor">{{ showcase.title }}</a></h1>
-{{ showcase.content | safe }}
-{% endblock content %}
+{% endblock hero %} {% block toc %} {% set docs_section = get_section(path="_index.md") %}
+{{<nav.toc docs_section={docs_section} nav_groups={config.extra.nav_groups} />}} {% endblock toc
+%} {% block content_id %}showcase{% endblock content_id %} {% block content_class %}home-content{%
+endblock content_class %} {% block content %} {# Display showcase content directly on homepage #} {%
+set showcase = get_page(path="examples.md") %}
+<h2 class="heading-text home-showcase-heading">
+  <a href="#showcase" class="heading-anchor">{{ showcase.title }}</a
+  ><sup
+    ><a href="#victor" id="victor-reference" role="doc-noteref" aria-label="Source note">†</a></sup
+  >
+</h2>
+{{ showcase.content | safe }} {% endblock content %}

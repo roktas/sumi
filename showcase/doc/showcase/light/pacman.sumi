@@ -1,0 +1,19 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+FG, BG = "purple", "white"
+
+SVG width: 180, height: 90 do
+  rect id: "frame", width: 180, height: 90, rx: 5, fill: BG
+  circle id: "head", cx: 70, cy: 45, r: 40, fill: FG
+  circle id: "eye", cx: 80, cy: 23, r: 6, fill: BG
+  polygon id: "mouth", points: %w[70,45 110,15 110,75], fill: BG
+
+  Symbol "dot" do
+    circle cx: 110, cy: 45, r: 6, fill: FG
+  end
+
+  g id: "dots" do
+    TileX "dot", n: 3, d: 18
+  end
+end.Save

@@ -1,194 +1,183 @@
-// Search functionality adapted from Adidoks theme
-// Uses Zola's built-in elasticlunr search index
-
-var suggestions = document.getElementById('suggestions');
-var userinput = document.getElementById('userinput');
-
-// Focus search on '/' key, blur on Escape
-document.addEventListener('keydown', function(e) {
-  if (e.key === '/' && document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA') {
-    e.preventDefault();
-    userinput.focus();
+// Adapted from Adidoks for Zola's elasticlunr search index.
+(function () {
+  const suggestions = document.getElementById("suggestions");
+  const userinput = document.getElementById("userinput");
+  if (!suggestions || !userinput || typeof elasticlunr === "undefined" || !window.searchIndex) {
+    return;
   }
-  if (e.key === 'Escape') {
-    userinput.blur();
-    suggestions.style.display = 'none';
-  }
-});
 
-// Hide suggestions when clicking outside
-document.addEventListener('click', function(event) {
-  if (!suggestions.contains(event.target) && event.target !== userinput) {
-    suggestions.style.display = 'none';
-  }
-});
+  const index = elasticlunr.Index.load(window.searchIndex);
+  const dslAnchors = new Map(window.sumiDslAnchors || []);
+  const namedEntities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
-// Arrow key navigation through results
-document.addEventListener('keydown', function(e) {
-  const focusable = suggestions.querySelectorAll('a');
-  if (suggestions.style.display === 'none' || focusable.length === 0) return;
-
-  const index = Array.from(focusable).indexOf(document.activeElement);
-
-  if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    const nextIndex = index > 0 ? index - 1 : 0;
-    focusable[nextIndex].focus();
-  } else if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    const nextIndex = index + 1 < focusable.length ? index + 1 : index;
-    focusable[nextIndex].focus();
-  }
-});
-
-// Main search functionality
-(function() {
-  var index = elasticlunr.Index.load(window.searchIndex);
-
-  userinput.addEventListener('input', function() {
-    var value = this.value.trim();
-
-    if (!value) {
-      suggestions.style.display = 'none';
-      suggestions.innerHTML = '';
-      return;
-    }
-
-    var results = index.search(value, {
-      bool: "OR",
-      fields: {
-        title: { boost: 2 },
-        body: { boost: 1 }
+  function decodeEntities(text) {
+    return String(text || "").replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (full, entity) => {
+      if (entity[0] === "#") {
+        const code =
+          entity[1] === "x" || entity[1] === "X"
+            ? Number.parseInt(entity.slice(2), 16)
+            : Number.parseInt(entity.slice(1), 10);
+        return Number.isFinite(code) && code >= 0 && code <= 0x10ffff
+          ? String.fromCodePoint(code)
+          : full;
       }
+      return namedEntities[entity.toLowerCase()] || full;
     });
-
-    var items = value.split(/\s+/);
-    suggestions.innerHTML = '';
-
-    if (results.length === 0) {
-      suggestions.style.display = 'none';
-      return;
-    }
-
-    suggestions.style.display = 'block';
-
-    results.slice(0, 8).forEach(function(page) {
-      if (page.doc.body !== '') {
-        var entry = document.createElement('a');
-        entry.href = page.ref;
-        entry.className = 'search-result';
-        entry.innerHTML = '<span class="search-title">' + escapeHtml(page.doc.title) + '</span>' +
-                         '<span class="search-excerpt">' + makeTeaser(page.doc.body, items) + '</span>';
-        suggestions.appendChild(entry);
-      }
-    });
-  });
-
-  // Only hide suggestions on modifier-click (opens in new tab).
-  // Normal clicks navigate away, so the page resets naturally.
-  // Clearing during navigation causes layout shift during the view transition.
-  suggestions.addEventListener('click', function(e) {
-    if (e.ctrlKey || e.metaKey || e.shiftKey) {
-      suggestions.innerHTML = '';
-      suggestions.style.display = 'none';
-    }
-  });
-
-  function escapeHtml(text) {
-    var div = document.createElement('div');
-    div.textContent = text;
-    return div.innerHTML;
   }
 
-  // Generate search excerpt with highlighted terms (adapted from mdbook/Adidoks)
+  function setExpanded(open) {
+    suggestions.style.display = open ? "block" : "none";
+    userinput.setAttribute("aria-expanded", String(open));
+  }
+
+  function resultHref(href, query) {
+    if (!/\/dsl\/?$/.test(href)) return href;
+
+    const exact = dslAnchors.get(query);
+    if (exact) return href + "#" + exact;
+
+    const folded = query.toLowerCase();
+    const matches = [...dslAnchors].filter(([name]) => name.toLowerCase() === folded);
+    return matches.length === 1 ? href + "#" + matches[0][1] : href;
+  }
+
   function makeTeaser(body, terms) {
-    var TERM_WEIGHT = 40;
-    var NORMAL_WORD_WEIGHT = 2;
-    var FIRST_WORD_WEIGHT = 8;
-    var TEASER_MAX_WORDS = 30;
-
-    var stemmedTerms = terms.map(function(w) {
-      return elasticlunr.stemmer(w.toLowerCase());
+    const teaser = document.createElement("span");
+    teaser.className = "search-excerpt";
+    const words = decodeEntities(body).match(/\S+/g) || [];
+    const matches = words.map(word => {
+      const stem = elasticlunr.stemmer(word.toLowerCase());
+      return terms.some(term => stem.startsWith(term));
     });
-    var termFound = false;
-    var index = 0;
-    var weighted = [];
+    const start = Math.max(0, matches.indexOf(true) - 6);
+    const end = Math.min(start + 30, words.length);
 
-    var sentences = body.toLowerCase().split(". ");
-    for (var i in sentences) {
-      var words = sentences[i].split(/[\s\n]/);
-      var value = FIRST_WORD_WEIGHT;
-      for (var j in words) {
-        var word = words[j];
-        if (word.length > 0) {
-          for (var k in stemmedTerms) {
-            if (elasticlunr.stemmer(word).startsWith(stemmedTerms[k])) {
-              value = TERM_WEIGHT;
-              termFound = true;
-            }
-          }
-          weighted.push([word, value, index]);
-          value = NORMAL_WORD_WEIGHT;
-        }
-        index += word.length + 1;
-      }
-      index += 1;
-    }
-
-    if (weighted.length === 0) {
-      return body.length > TEASER_MAX_WORDS * 10
-        ? escapeHtml(body.substring(0, TEASER_MAX_WORDS * 10)) + '...'
-        : escapeHtml(body);
-    }
-
-    var windowSize = Math.min(weighted.length, TEASER_MAX_WORDS);
-    var windowWeights = [];
-    var curSum = 0;
-
-    for (var i = 0; i < windowSize; i++) {
-      curSum += weighted[i][1];
-    }
-    windowWeights.push(curSum);
-
-    for (var i = 0; i < weighted.length - windowSize; i++) {
-      curSum -= weighted[i][1];
-      curSum += weighted[i + windowSize][1];
-      windowWeights.push(curSum);
-    }
-
-    var maxSumIndex = 0;
-    if (termFound) {
-      var maxFound = 0;
-      for (var i = windowWeights.length - 1; i >= 0; i--) {
-        if (windowWeights[i] > maxFound) {
-          maxFound = windowWeights[i];
-          maxSumIndex = i;
-        }
+    if (start > 0) teaser.append("… ");
+    for (let i = start; i < end; i++) {
+      if (i > start) teaser.append(" ");
+      if (matches[i]) {
+        const match = document.createElement("b");
+        match.textContent = words[i];
+        teaser.append(match);
+      } else {
+        teaser.append(words[i]);
       }
     }
-
-    var teaser = [];
-    var startIndex = weighted[maxSumIndex][2];
-
-    for (var i = maxSumIndex; i < maxSumIndex + windowSize; i++) {
-      var word = weighted[i];
-      if (startIndex < word[2]) {
-        teaser.push(escapeHtml(body.substring(startIndex, word[2])));
-        startIndex = word[2];
-      }
-
-      if (word[1] === TERM_WEIGHT) {
-        teaser.push('<b>');
-      }
-
-      startIndex = word[2] + word[0].length;
-      teaser.push(escapeHtml(body.substring(word[2], startIndex)));
-
-      if (word[1] === TERM_WEIGHT) {
-        teaser.push('</b>');
-      }
-    }
-    teaser.push('...');
-    return teaser.join('');
+    if (end < words.length) teaser.append(" …");
+    return teaser;
   }
+
+  function renderResults() {
+    const query = userinput.value.trim();
+    if (!query) {
+      suggestions.replaceChildren();
+      setExpanded(false);
+      return;
+    }
+
+    const results = index
+      .search(query, {
+        bool: "OR",
+        expand: true,
+        fields: { title: { boost: 2 }, body: { boost: 1 } },
+      })
+      .filter(page => page.doc.body)
+      .slice(0, 8);
+    const terms = query
+      .toLowerCase()
+      .split(/\s+/)
+      .map(word => elasticlunr.stemmer(word));
+
+    if (!results.length) {
+      const empty = document.createElement("div");
+      empty.className = "search-empty";
+      empty.setAttribute("role", "status");
+      empty.textContent = "No matching pages";
+      suggestions.replaceChildren(empty);
+      setExpanded(true);
+      return;
+    }
+
+    suggestions.replaceChildren(
+      ...results.map(page => {
+        const entry = document.createElement("a");
+        entry.href = resultHref(page.ref, query);
+        entry.className = "search-result";
+        entry.setAttribute("role", "option");
+
+        const title = document.createElement("span");
+        title.className = "search-title";
+        title.textContent = decodeEntities(page.doc.title);
+        entry.append(title, makeTeaser(page.doc.body, terms));
+        return entry;
+      }),
+    );
+    setExpanded(true);
+  }
+
+  userinput.addEventListener("input", renderResults);
+  userinput.addEventListener("focus", () => {
+    if (userinput.value.trim()) renderResults();
+  });
+
+  document.addEventListener("keydown", event => {
+    const active = document.activeElement;
+    if (
+      event.key === "/" &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      userinput.getClientRects().length &&
+      !active?.matches("input, textarea, select") &&
+      !active?.isContentEditable
+    ) {
+      event.preventDefault();
+      userinput.focus();
+    }
+    if (active !== userinput && !suggestions.contains(active)) return;
+
+    if (event.key === "Escape") {
+      userinput.blur();
+      setExpanded(false);
+    }
+    if (suggestions.style.display === "none" || !["ArrowUp", "ArrowDown"].includes(event.key)) {
+      return;
+    }
+
+    const entries = Array.from(suggestions.querySelectorAll("a"));
+    if (!entries.length) return;
+
+    event.preventDefault();
+    const current = entries.indexOf(active);
+    if (event.key === "ArrowDown") {
+      entries[Math.min(entries.length - 1, current + 1)].focus();
+    } else if (current <= 0) {
+      if (current === 0) {
+        userinput.focus();
+      } else {
+        entries[entries.length - 1].focus();
+      }
+    } else {
+      entries[current - 1].focus();
+    }
+  });
+
+  document.addEventListener("click", event => {
+    if (event.target !== userinput && !suggestions.contains(event.target)) {
+      setExpanded(false);
+    }
+  });
+
+  suggestions.addEventListener("click", event => {
+    const link = event.target.closest("a");
+    if (!link) return;
+    if (
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      (link.origin === location.origin && link.pathname === location.pathname)
+    ) {
+      setExpanded(false);
+    }
+  });
 })();

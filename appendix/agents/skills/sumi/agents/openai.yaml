@@ -1,0 +1,4 @@
+interface:
+  display_name: "Sumi"
+  short_description: "Create SVG with the Sumi DSL"
+  default_prompt: "Use $sumi to create an SVG drawing with the Sumi DSL."

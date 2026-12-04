@@ -1,0 +1,23 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+SIZE = 20
+COLORS = %w[#FF6961 #77DD77 #FFD700].freeze
+COLS = 9
+ROWS = 4
+
+SVG width: COLS * SIZE,
+    height: ROWS * SIZE,
+    viewBox: "0 0 #{COLS * SIZE} #{ROWS * SIZE}" do
+  css ".cell" => { stroke: "white" }
+
+  COLS.times do |col|
+    ROWS.times do |row|
+      rect class: "cell",
+           x: col * SIZE, y: row * SIZE,
+           width: SIZE, height: SIZE,
+           rx: (SIZE * 0.1).round,
+           fill: COLORS[(col + row) % COLORS.length]
+    end
+  end
+end.Save

@@ -1,29 +1,18 @@
 # frozen_string_literal: true
 
+if ENV["COVERAGE"] == "1"
+  require "simplecov"
+
+  SimpleCov.start
+end
+
 require "minitest/autorun"
+require "minitest/mock"
 require "minitest/reporters"
 require "minitest/focus"
 
-require "sevgi/graphics"
+require "sumi/graphics"
 
-unless defined?(TestHelper)
-  module TestHelper
-    def wtf(...)
-      Kernel.puts(...) or Kernel.exit!(0)
-    end
-
-    def wtf!(...)
-      pp(...) or Kernel.exit!(0)
-    end
-
-    def out(actual, file: "/tmp/out", indent: " " * 12)
-      File.write(file, actual.gsub(/^/, indent))
-      Kernel.exit!(0)
-    end
-  end
-
-  Minitest::Test.include(TestHelper)
-  Minitest::Test.include(Sevgi::Graphics)
-end
+Minitest::Test.include(Sumi::Graphics)
 
 Minitest::Reporters.use!([Minitest::Reporters::SpecReporter.new])

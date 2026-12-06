@@ -4,10 +4,12 @@ inherit_gem:
     - config/full.yml
 inherit_mode:
   merge:
+    - Include
     - Exclude
 
 plugins:
   - "rubocop-rubyfmt"
+  - "sumi-appendix"
   - "rubocop-md"
   - "rubocop-packaging"
   - "rubocop-rake"
@@ -15,33 +17,44 @@ plugins:
 Metrics/AbcSize:
   Exclude:
     - "**/test/**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 Metrics/BlockLength:
-  Exclude: 
+  Exclude:
     - "**/test/**/*.rb"
     - "**/*.gemspec"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 Metrics/ClassLength:
-  Exclude: 
+  Exclude:
     - "**/test/**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 Metrics/MethodLength:
-  Exclude: 
+  Exclude:
     - "**/test/**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
 
+# Hyphenated gem entrypoint cannot use a snake_case filename.
+Naming/FileName:
+  Exclude:
+    - "appendix/lib/sumi-appendix.rb"
 Naming/MethodName:
   Enabled: false
 Naming/MethodParameterName:
   Enabled: false
 Naming/BlockForwarding:
   Enabled: false
-Style/AsciiComments:
-  Enabled: false
+
+Rake:
+  Include:
+    - "**/Rakefile"
+    - "**/*.rake"
+
 Style/ClassMethodsDefinitions:
   EnforcedStyle: def_self
   Enabled: true
 Style/ArgumentsForwarding:
+  Enabled: false
+# YARD coverage is enforced by `rake doc:check`; RuboCop's class/module-only documentation check is redundant here.
+Style/Documentation:
   Enabled: false
 Style/EmptyClassDefinition:
   Enabled: false
@@ -57,15 +70,28 @@ Style/OptionalBooleanParameter:
   Enabled: false
 Style/ParallelAssignment:
   Enabled: false
+# rubocop-md combines the independent alternatives in this reference.
+Style/CombinableLoops:
+  Exclude:
+    - "appendix/agents/skills/sumi/references/drawing.md"
+
+# Root build and release collaborators must remain in the Rakefile; top-level source directories are component gems.
+Style/OneClassPerFile:
+  Exclude:
+    - "Rakefile"
 
 AllCops:
+  TargetRubyVersion: 4.0
   NewCops: enable
   SuggestExtensions: false
   Include:
     - "**/*.rb"
-    - "**/*.sevgi"
+    - "**/*.sumi"
   Exclude:
+    - ".agents/**/*"
+    - ".local/**/*"
+    - "AGENTS.md"
+    - "PLAN.md"
+    - "SPEC.md"
+    - "TODO.md"
     - "vendor/**/*"
-    - "_/**/*"
-    - "**/_/**/*"
-    - "RUBYFMT_NOTES.md"

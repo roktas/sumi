@@ -1,0 +1,3 @@
+# Keep Sumi DSL scripts hand-formatted for now.
+*.sumi
+**/*.sumi

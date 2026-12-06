@@ -1,0 +1,187 @@
+/*
+ * -----------------------------------------------------------------------------
+ * View Transitions (smooth page navigation)
+ * -----------------------------------------------------------------------------
+ */
+
+@view-transition {
+  navigation: auto;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 50ms;
+}
+/* Freeze focused search box during transition - no animation, just cross-fade */
+::view-transition-old(search-frozen),
+::view-transition-new(search-frozen) {
+  animation: none;
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Transitions & Accessibility
+ * -----------------------------------------------------------------------------
+ */
+
+button {
+  transition:
+    color 150ms,
+    background 150ms;
+}
+/* Focus states */
+:root[data-pointer-focus] {
+  --wt-focus-outline: transparent;
+}
+:is(a, button, summary, .diagram):focus-visible {
+  outline: 2px solid var(--wt-focus-outline, var(--wt-color-accent));
+  outline-offset: 2px;
+}
+input:focus-visible {
+  outline: 2px solid var(--wt-focus-outline, var(--wt-color-accent));
+  outline-offset: 2px;
+}
+/* Reduce motion for users who prefer it */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation: none !important;
+  }
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Micro-interactions
+ * -----------------------------------------------------------------------------
+ */
+
+/* Search - keep the focus indicator inside the input */
+#search-input:focus {
+  box-shadow: none;
+}
+#search-input:focus-visible {
+  outline-offset: -1px;
+}
+/* Content links - animated underline */
+.content a:not(.button):not(.heading-anchor):not(.zola-anchor):not(.tabs-title-link):not([role="doc-noteref"]) {
+  position: relative;
+}
+.content
+  a:not(.button):not(.heading-anchor):not(.zola-anchor):not(.tabs-title-link):not([role="doc-noteref"])::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -1px;
+  height: 1.5px;
+  background: var(--wt-color-accent);
+  transform: scaleX(0);
+  transform-origin: inline-start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .content
+    a:not(.button):not(.heading-anchor):not(.zola-anchor):not(.tabs-title-link):not([role="doc-noteref"])::after {
+    transition: transform 200ms ease-out;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  .content
+    a:not(.button):not(.heading-anchor):not(.zola-anchor):not(.tabs-title-link):not([role="doc-noteref"]):hover::after {
+    transform: scaleX(1);
+  }
+  .content
+    a:not(.button):not(.heading-anchor):not(.zola-anchor):not(.tabs-title-link):not([role="doc-noteref"]):hover {
+    text-decoration: none;
+  }
+}
+.dsl-meta a::after,
+.page-nav a::after {
+  display: none;
+}
+/* Custom scrollbar (webkit browsers) */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--wt-color-border-subtle);
+  border-radius: 4px;
+}
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar-thumb:hover {
+    background: var(--wt-color-text-soft);
+  }
+}
+/* Firefox scrollbar */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--wt-color-border-subtle) transparent;
+}
+/* Custom text selection */
+::selection {
+  background: var(--wt-color-accent-soft);
+  color: var(--wt-color-text);
+}
+/* Nav item hover underlines */
+header nav .nav-item {
+  position: relative;
+}
+header nav .nav-item::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0;
+  bottom: -2px;
+  height: 2px;
+  background: var(--wt-color-accent);
+  transform: scaleX(0);
+  transform-origin: inline-start;
+}
+@media (prefers-reduced-motion: no-preference) {
+  header nav .nav-item::after {
+    transition: transform 200ms ease-out;
+  }
+}
+@media (hover: hover) and (pointer: fine) {
+  header nav .nav-item:hover::after {
+    transform: scaleX(1);
+  }
+}
+header .logo-link svg {
+  transition: filter 200ms ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  header .logo-link:hover svg {
+    filter: drop-shadow(0 0 8px var(--wt-shadow-accent-strong));
+  }
+}
+/*
+ * -----------------------------------------------------------------------------
+ * Dark Mode Adjustments
+ * -----------------------------------------------------------------------------
+ */
+
+html[data-theme="light"] {
+  color-scheme: light;
+}
+html[data-theme="dark"] {
+  color-scheme: dark;
+}
+html[data-theme="dark"] #search-results .search-excerpt b {
+  color: var(--wt-color-accent);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+  :root:not([data-theme="light"]) #search-results .search-excerpt b {
+    color: var(--wt-color-accent);
+  }
+}

@@ -1,0 +1,73 @@
+/*
+ * -----------------------------------------------------------------------------
+ * Print Styles
+ * -----------------------------------------------------------------------------
+ */
+
+@media print {
+  /* Hide navigation elements */
+  header,
+  footer,
+  .toc,
+  .hero,
+  .mobile-menu,
+  .mobile-menu-overlay,
+  .mobile-menu-toggle,
+  .code-copy-btn,
+  .page-nav {
+    display: none !important;
+  }
+  /* Reset layout */
+  body {
+    background: #fff;
+    color: #000;
+    font-size: 12pt;
+  }
+  main {
+    display: block;
+    padding: 0;
+  }
+  .content {
+    max-width: 100%;
+    padding: 0;
+    border: none;
+    box-shadow: none;
+    background: transparent;
+  }
+  /* Improve link visibility */
+  .content a {
+    color: #000;
+    text-decoration: underline;
+  }
+  .content a[href^="http"]::after {
+    content: " (" attr(href) ")";
+    font-size: 0.8em;
+    color: #666;
+  }
+  /* Code blocks - keep together, remove decorative elements
+     Use !important to override dark mode variables that might bleed through */
+  .content pre {
+    border: 1px solid #ccc !important;
+    box-shadow: none !important;
+    break-inside: avoid;
+    background: #f5f5f5 !important;
+  }
+  /* Tables */
+  :is(.content, .example-index) > table {
+    break-inside: avoid;
+  }
+  /* Headings - keep with following content */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    break-after: avoid;
+  }
+  /* Images */
+  img {
+    max-width: 100%;
+    break-inside: avoid;
+  }
+}

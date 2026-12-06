@@ -1,23 +1,40 @@
 name: Lint
-on:   [push, pull_request, workflow_dispatch]
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
 jobs:
   lint:
     runs-on: ubuntu-latest
+    env:
+      RUBYFMT_VERSION: "0.14.1"
+      RUBYFMT_SHA256: "9590cc3b8b2ed37a250a5f7c22a542ce014f13954f613c93a72230de8a74fbbd"
     steps:
-    - name: Checkout 🛎️
-      uses: actions/checkout@v6
-    - name: Native dependencies 🧱
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          libcairo2-dev \
-          libgdk-pixbuf-2.0-dev \
-          libgirepository1.0-dev \
-          libglib2.0-dev \
-          librsvg2-dev \
-          pkg-config
-    - name: Ruby 🥁
-      uses: ruby/setup-ruby@v1
-      with: { bundler-cache: true }
-    - name: Lint 🔬
-      run: bundle exec rake lint
+      - name: Checkout 🛎️
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install rubyfmt 🧹
+        run: |
+          set -Eeuo pipefail
+          archive="rubyfmt-v$RUBYFMT_VERSION-Linux-x86_64.tar.gz"
+          curl --fail --silent --show-error --location --output "$RUNNER_TEMP/$archive" \
+            "https://github.com/fables-tales/rubyfmt/releases/download/v$RUBYFMT_VERSION/$archive"
+          printf '%s  %s\n' "$RUBYFMT_SHA256" "$RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP" --strip-components=3 \
+            "tmp/releases/v$RUBYFMT_VERSION-Linux/rubyfmt"
+          printf '%s\n' "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Native dependencies 🧱
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libcairo2-dev \
+            libgdk-pixbuf-2.0-dev \
+            libgirepository1.0-dev \
+            libglib2.0-dev \
+            librsvg2-dev \
+            pkg-config
+      - name: Ruby 🥁
+        uses: ruby/setup-ruby@7eaac3fe3108dfb746bef3a3c1a21344d57923c7 # v1.348.0
+        with: { bundler-cache: true }
+      - name: Lint 🔬
+        run: bundle exec rake lint

@@ -1,0 +1,270 @@
+/*
+ * -----------------------------------------------------------------------------
+ * TOC / Sidebar
+ * -----------------------------------------------------------------------------
+ */
+
+.toc {
+  width: var(--wt-toc-width);
+  flex-shrink: 0;
+}
+.toc-sticky {
+  position: sticky;
+  top: calc(var(--wt-header-height) + env(safe-area-inset-top, 0px) + var(--wt-main-padding-top));
+  box-sizing: border-box;
+  border-radius: 0.5rem;
+  background-color: var(--wt-color-bg-elevated);
+  border: 1px solid var(--wt-color-card-border);
+  border-top: 3px solid var(--wt-color-accent);
+  padding: 0.5rem;
+  /* iOS jank fix: --vh-full set by JS, fallback to lvh. See base.html. */
+  max-height: calc(
+    var(--vh-full, 100lvh) - var(--wt-header-height) - env(safe-area-inset-top, 0px) - var(--wt-main-padding-top) - 20px
+  );
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.doc-nav-tree {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.nav-section {
+  border-bottom: 1px solid var(--wt-color-border-subtle);
+  padding-bottom: 0.35rem;
+}
+.nav-section:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.nav-section summary {
+  cursor: pointer;
+  list-style: none;
+}
+.nav-section summary::-webkit-details-marker,
+.nav-outline-branch summary::-webkit-details-marker {
+  display: none;
+}
+.nav-section summary::marker,
+.nav-outline-branch summary::marker {
+  content: "";
+}
+.nav-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  font-weight: 650;
+  color: var(--wt-color-text-muted);
+  padding: 0.6rem 0.55rem;
+  border-radius: 0.35rem;
+}
+.nav-section[open] > .nav-section-title {
+  color: var(--wt-color-text);
+}
+.nav-section-title::after,
+.nav-outline-branch > summary::after {
+  content: "›";
+  font-size: 1rem;
+  line-height: 1;
+  transform: rotate(0deg);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .nav-section-title::after,
+  .nav-outline-branch > summary::after {
+    transition: transform 150ms;
+  }
+}
+.nav-section[open] > .nav-section-title::after,
+.nav-outline-branch[open] > summary::after {
+  transform: rotate(90deg);
+}
+.nav-section-title:active,
+.nav-outline-branch > summary:active,
+.nav-page:active,
+.nav-outline-link:active,
+.nav-outline-children a:active {
+  background: var(--wt-color-accent-soft);
+  color: var(--wt-color-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .nav-section-title:hover,
+  .nav-outline-branch > summary:hover {
+    background: var(--wt-color-bg-soft);
+    color: var(--wt-color-text);
+  }
+  .nav-page:hover {
+    background: var(--wt-color-bg-soft);
+    color: var(--wt-color-text);
+  }
+  .nav-outline-link:hover,
+  .nav-outline-children a:hover {
+    color: var(--wt-color-text-muted);
+    background: var(--wt-color-bg-soft);
+  }
+}
+.nav-section-pages {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  padding: 0.1rem 0 0.25rem;
+}
+.nav-page {
+  display: block;
+  padding: 0.58rem 0.65rem;
+  border-radius: 0.35rem;
+  font-size: 0.95rem;
+  color: var(--wt-color-text-muted);
+  transition:
+    color 150ms,
+    background 150ms;
+}
+.nav-page.active {
+  border-left: 3px solid var(--wt-color-accent);
+  background: var(--wt-color-accent-soft);
+  color: var(--wt-color-text);
+  font-weight: 550;
+  padding-left: calc(0.65rem - 3px);
+}
+.nav-outline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  margin: 0.15rem 0 0.35rem 0.7rem;
+  padding-left: 0.65rem;
+  border-left: 1px solid var(--wt-color-border-subtle);
+}
+.nav-outline-link {
+  font-size: 0.84rem;
+  color: var(--wt-color-text-soft);
+}
+.nav-outline-branch > summary,
+.nav-outline-children a {
+  font-size: 0.84rem;
+  color: var(--wt-color-text-soft);
+}
+.nav-outline-branch > summary > a {
+  color: inherit;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.nav-outline-link,
+.nav-outline-branch > summary,
+.nav-outline-children a {
+  padding: 0.3rem 0.4rem;
+  border-radius: 0.25rem;
+  display: block;
+  transition:
+    color 150ms,
+    background 150ms;
+}
+.nav-outline-branch > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+.nav-outline-children {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.15rem 0 0.25rem 0.5rem;
+}
+.nav-outline-children a {
+  min-width: 0;
+}
+.nav-outline-children--grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding-inline-start: 0.35rem;
+}
+.nav-outline-children--grid a {
+  text-align: center;
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Page Navigation
+ * -----------------------------------------------------------------------------
+ */
+
+.page-nav {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 3rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--wt-color-border-subtle);
+}
+.page-nav-next {
+  margin-inline-start: auto;
+}
+.page-nav a {
+  color: var(--wt-color-accent);
+  font-weight: 500;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  transition:
+    color 150ms,
+    background 150ms;
+}
+.page-nav a:active {
+  background: var(--wt-color-accent-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .page-nav a:hover {
+    background: var(--wt-color-accent-soft);
+  }
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Footer
+ * -----------------------------------------------------------------------------
+ */
+
+footer {
+  padding: 1.5rem 0;
+  border-top: 1px solid var(--wt-color-border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  color: var(--wt-color-text-muted);
+  background-color: var(--wt-color-bg-soft);
+}
+.footer-social {
+  display: flex;
+  gap: 0.75rem;
+}
+.footer-social a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inline-size: 44px;
+  block-size: 44px;
+  border-radius: 50%;
+  color: var(--wt-color-text-muted);
+  background: var(--wt-color-bg);
+  border: 1px solid var(--wt-color-border-subtle);
+  transition:
+    color 150ms,
+    border-color 150ms,
+    background 150ms;
+}
+.footer-social a:active,
+.footer-social a:focus-visible {
+  color: var(--wt-color-text);
+  border-color: var(--wt-color-accent);
+  background: var(--wt-color-accent-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .footer-social a:hover {
+    color: var(--wt-color-text);
+    border-color: var(--wt-color-accent);
+    background: var(--wt-color-accent-soft);
+  }
+}
+.footer-social a svg {
+  flex-shrink: 0;
+}

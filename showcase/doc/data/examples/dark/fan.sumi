@@ -1,0 +1,22 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+ANGLES = [-40, -20, 0, 20, 40].freeze
+OPACITIES = [0.25, 0.42, 0.6, 0.78, 1.0].freeze
+PIVOT = [80, 96].freeze
+
+SVG width: 160, height: 120, viewBox: "0 0 160 120" do
+  base = rect id: "swatch", x: 64, y: 18, width: 32, height: 84, rx: 6,
+              fill: "#e5c39c", "fill-opacity": OPACITIES.first,
+              stroke: "#222", "stroke-width": 1.5
+
+  ANGLES.each_with_index.drop(1).each do |angle, index|
+    base.Duplicate do |node|
+      node[:id] = "#{node[:"-id"]}-#{index}"
+      node[:"fill-opacity"] = OPACITIES.fetch(index)
+    end.Rotate angle, *PIVOT
+  end
+
+  base.Rotate ANGLES.first, *PIVOT
+  circle cx: PIVOT[0], cy: PIVOT[1], r: 4, fill: "#222"
+end.Save

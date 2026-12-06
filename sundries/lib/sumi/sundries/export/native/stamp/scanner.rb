@@ -1,0 +1,273 @@
+# frozen_string_literal: true
+
+module Sumi
+  module Sundries
+    module Export
+      module Stamp
+        # Applies byte-offset stamp edits to a PDF content stream in one forward pass.
+        # @api private
+        module Editor
+          PDF_LITERAL_ESCAPE = {
+            "\\" => "\\\\",
+            "(" => "\\(",
+            ")" => "\\)",
+            "\b" => "\\b",
+            "\f" => "\\f",
+            "\n" => "\\n",
+            "\r" => "\\r",
+            "\t" => "\\t"
+          }.freeze
+
+          def self.pdf_literal(text) = "(#{text.to_s.each_char.map { PDF_LITERAL_ESCAPE.fetch(it, it) }.join})"
+
+          def self.rewrite(binary, edits)
+            chunks = []
+            cursor = 0
+            edits
+              .each_with_index
+              .sort_by { |(start, _finish, _text), index| [start, index] }
+              .each do |(start, finish, text), _index|
+                chunks << binary.byteslice(cursor, start - cursor) << text
+                cursor = finish
+              end
+
+            (chunks << binary.byteslice(cursor, binary.bytesize - cursor)).join.b
+          end
+        end
+
+        # Tokenizes a single PDF content stream and collects byte-offset stamp edits.
+        # @api private
+        class Scanner
+          def initialize(data, stamp:, placeholder:, resources:)
+            @data = data
+            @text = {stamp:, placeholder:}
+            @resources = resources
+            @fonts = resources[:Font] || {}
+            @operands = []
+            @state = {fill_white: false, font: nil, in_text: false, stack: [], valid: true}
+            @edits = []
+            @count = 0
+          end
+
+          def scan
+            tokenizer = HexaPDF::Tokenizer.new(::StringIO.new(@data))
+
+            loop do
+              start = tokenizer.pos
+              object = tokenizer.next_object(allow_keyword: true)
+              break if object.equal?(HexaPDF::Tokenizer::NO_MORE_TOKENS)
+
+              return [[], 0] unless consume?(object, start, tokenizer.pos)
+            end
+
+            return [[], 0] unless valid_end?
+
+            raise @encoding_error if @encoding_error
+
+            [@edits, @count]
+          end
+
+          private
+
+          def consume?(object, start, finish)
+            unless object.is_a?(HexaPDF::Tokenizer::Token)
+              @operands << [object, start, finish]
+              return true
+            end
+
+            # Inline image bytes are not PDF tokens; never interpret them as operators.
+            operator = object.to_sym
+            return false if operator == :BI || !HexaPDF::Content::Processor::OPERATOR_MESSAGE_NAME_MAP.key?(operator)
+
+            process_operator(operator, finish)
+            @operands.clear
+            true
+          end
+
+          def valid_end? = @state[:valid] && @state[:stack].empty? && !@state[:in_text]
+
+          def process_operator(operator, finish)
+            case operator
+            when :q, :Q
+              handle_graphics_state(operator)
+            when :rg, :g, :k, :cs, :sc, :scn
+              handle_color_operator(operator)
+            when :BT, :ET, :Tf, :gs
+              handle_text_state(operator)
+            when :Tj, :"'", :"\"", :TJ
+              add_text_replacement(operator, finish)
+            end
+          end
+
+          def handle_graphics_state(operator)
+            if operator == :q
+              @state[:stack] << @state.values_at(:fill_white, :font)
+            elsif @state[:stack].any?
+              @state[:fill_white], @state[:font] = @state[:stack].pop
+            else
+              @state[:valid] = false
+            end
+          end
+
+          def handle_color_operator(operator)
+            @state[:fill_white] = operator == :rg && @operands.size == 3 && @operands.all? { |val, *| val == 1 }
+          end
+
+          def handle_text_state(operator)
+            return toggle_text(operator == :BT) if %i[BT ET].include?(operator)
+
+            name, size = @operands.map(&:first)
+            if operator == :Tf
+              @state[:font] = @fonts[name] if size.is_a?(::Numeric)
+            else
+              select_graphics_state_font(name)
+            end
+          end
+
+          def select_graphics_state_font(name)
+            entry = @resources[:ExtGState]&.[](name)&.[](:Font)
+            @state[:font] = @resources.document.deref(entry[0]) if entry
+          end
+
+          def toggle_text(entering)
+            @state[:valid] = false if @state[:in_text] == entering
+            @state[:in_text] = entering
+          end
+
+          def add_text_replacement(operator, finish)
+            return unless (replacement = text_replacement(operator))
+
+            start, text_finish, text = replacement
+            color_start = @operands.first.fetch(1)
+            @edits << [start, text_finish, (start == color_start ? " #{STAMP_GRAY} rg#{text}" : text).b]
+            @edits << Stamp.tint_edit(@data, color_start) unless start == color_start
+            @edits << Stamp.tint_edit(@data, finish, white: true)
+            @count += 1
+          end
+
+          def text_replacement(operator)
+            return unless @state[:in_text] && @state[:fill_white] && @state[:font]
+
+            value, start, finish = @operands.last
+            replacement = FontEncoding.replacement(@state[:font], value, array: operator == :TJ, **@text)
+            return unless replacement
+
+            prefix = @data[start...finish].to_s[/\A\s*/]
+            [start, finish, "#{prefix}#{replacement}"]
+          rescue HexaPDF::Error => e
+            @encoding_error ||= e
+            nil
+          end
+        end
+
+        # Maps PDF character codes to and from Unicode for the active font.
+        # @api private
+        module FontEncoding
+          extend self
+
+          def replacement(font, value, array:, stamp:, placeholder:)
+            parts = text_parts(value, array:)
+            return unless parts && decode(font, parts) == placeholder
+
+            literal = Editor.pdf_literal(encode(font, stamp))
+            array ? "[#{literal}]" : literal
+          end
+
+          private
+
+          def text_parts(value, array:)
+            if array
+              value.grep(::String) if value.is_a?(::Array)
+            elsif value.is_a?(::String)
+              [value]
+            end
+          end
+
+          def decode(font, parts)
+            codes = parts.flat_map { |part| font.decode(part) }
+            characters = codes.filter_map { |code| unicode(font, code) }
+            characters.join if characters.size == codes.size
+          rescue HexaPDF::Error
+            nil
+          end
+
+          def encode(font, text)
+            template, max_code = code_format(font)
+            codes = font.cache(:sumi_stamp_codes) { build_map(font, max_code) }
+            text
+              .each_char
+              .map do |char|
+                codes.fetch(char) do
+                  raise HexaPDF::Error, "Stamp character #{char.inspect} is unavailable in #{font[:BaseFont]}"
+                end
+              end
+              .pack(template)
+          end
+
+          def code_format(font)
+            return ["C*", 255] if font.is_a?(HexaPDF::Type::FontSimple)
+            return ["n*", 65_535] if %i[Identity-H Identity-V].include?(font[:Encoding])
+
+            raise HexaPDF::Error, "Unsupported stamp font encoding for #{font[:BaseFont]}"
+          end
+
+          def build_map(font, max_code)
+            codes = candidate_codes(font, max_code) || (0..max_code)
+            codes.each_with_object({}) do |code, map|
+              char = unicode(font, code)
+              map[char] ||= code if char
+            end
+          end
+
+          def candidate_codes(font, max_code)
+            return if max_code <= 255
+
+            tounicode = font[:ToUnicode]
+            return unless tounicode.is_a?(HexaPDF::Stream)
+
+            stream = tounicode.stream
+            return if stream.match?(/\busecmap\b/i)
+
+            codes = (bfchar_codes(stream, max_code) + bfrange_codes(stream, max_code)).uniq.sort
+            codes unless codes.empty?
+          rescue HexaPDF::Error
+            nil
+          end
+
+          def bfchar_codes(stream, max_code)
+            stream
+              .scan(/\bbeginbfchar\b(.*?)\bendbfchar\b/m)
+              .flat_map do |(block)|
+                block.scan(/<([0-9a-fA-F]+)>\s*<[^>]*>/m).filter_map do |(hex)|
+                  code = hex.to_i(16)
+                  code if code <= max_code
+                end
+              end
+          end
+
+          def bfrange_codes(stream, max_code)
+            stream
+              .scan(/\bbeginbfrange\b(.*?)\bendbfrange\b/m)
+              .flat_map { |(block)| block_range_codes(block, max_code) }
+          end
+
+          def block_range_codes(block, max_code)
+            block
+              .scan(/<([0-9a-fA-F]+)>\s*<([0-9a-fA-F]+)>\s*(?:<[^>]*>|\[[^\]]*\])/m)
+              .flat_map do |(lo_hex, hi_hex)|
+                lo = [lo_hex.to_i(16), 0].max
+                hi = [hi_hex.to_i(16), max_code].min
+                lo <= hi ? (lo..hi).to_a : []
+              end
+          end
+
+          def unicode(font, code)
+            font.to_utf8(code)
+          rescue HexaPDF::Error
+            nil
+          end
+        end
+      end
+    end
+  end
+end

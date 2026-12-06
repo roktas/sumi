@@ -1,0 +1,100 @@
+# frozen_string_literal: true
+
+module Sumi
+  # Environment variable that asks command-line tools to re-raise captured errors.
+  ENVVOMIT = "SUMI_VOMIT"
+
+  # Default file extension for Sumi scripts.
+  EXTENSION = "sumi"
+
+  unless defined?(self::Error)
+    # Base error class for Sumi failures.
+    class Error < StandardError
+      # @overload call(*args, **kwargs, &block)
+      #   Raises this error class.
+      #   @param args [Array] positional arguments forwarded to the exception constructor
+      #   @param kwargs [Hash] keyword arguments forwarded to the exception constructor
+      #   @yield optional block forwarded to the exception constructor
+      #   @yieldreturn [Object]
+      #   @return [void]
+      #   @raise [Sumi::Error] always raises an instance of this class
+      def self.call(*, **, &)
+        error = new(*, **, &)
+        raise error
+      end
+    end
+  end
+
+  unless defined?(self::MissingComponentError)
+    # Error raised when an optional Sumi component is required but unavailable.
+    class MissingComponentError < Error
+      # @return [String] missing component name
+      attr_reader :component
+
+      # Builds a missing component error.
+      # @param component [String, Symbol] missing component name
+      # @return [void]
+      def initialize(component)
+        @component = component.to_s
+
+        super("\"#{component}\" required")
+      end
+    end
+  end
+
+  # Error raised for broken internal invariants and unreachable implementation paths.
+  PanicError = Class.new(Error) unless defined?(self::PanicError)
+
+  # Error raised for invalid public API usage.
+  ArgumentError = Class.new(Error) unless defined?(self::ArgumentError)
+
+  # Sentinel object used to distinguish an omitted value from nil.
+  Undefined = Object
+    .new
+    .tap do |undefined|
+      # Returns the sentinel name.
+      # @return [String]
+      def undefined.to_s = "Undefined"
+
+      # Returns the sentinel inspection string.
+      # @return [String]
+      def undefined.inspect = "Undefined"
+
+      # Resolves a value unless it is {Sumi::Undefined}.
+      # @param x [Object] candidate value
+      # @param y [Object] fallback value
+      # @yield computes the fallback when both x and y are undefined
+      # @yieldreturn [Object]
+      # @return [Object] x, y, or the yielded fallback
+      def undefined.default(x, y = self)
+        return x unless equal?(x)
+
+        equal?(y) ? yield : y
+      end
+
+      # Maps a value unless it is {Sumi::Undefined}.
+      # @param value [Object] candidate value
+      # @yield maps a defined value
+      # @yieldparam value [Object] the defined value
+      # @yieldreturn [Object]
+      # @return [Object] the sentinel or the mapped value
+      def undefined.map(value) = equal?(value) ? self : yield(value)
+
+      # Returns the sentinel itself.
+      # @return [Sumi::Undefined]
+      def undefined.dup = self
+
+      # Returns the sentinel itself.
+      # @return [Sumi::Undefined]
+      def undefined.clone(**) = self
+
+      # Returns the first argument that is not {Sumi::Undefined}.
+      # @param args [Array<Object>] candidate values
+      # @return [Object, nil] first defined value, including nil, or nil when none exists
+      # @example Resolve an optional value
+      #   Sumi::Undefined.coalesce(Sumi::Undefined, nil) # => nil
+      # @see #default
+      def undefined.coalesce(*args) = args.find { |x| !equal?(x) }
+    end
+    .freeze
+end

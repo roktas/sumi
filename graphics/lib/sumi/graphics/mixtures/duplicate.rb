@@ -1,0 +1,111 @@
+# frozen_string_literal: true
+
+module Sumi
+  module Graphics
+    module Mixtures
+      # DSL helpers for duplicating independent element subtrees.
+      module Duplicate
+        # Duplicates an element subtree as an independent tree and optionally translates it.
+        # Copied elements receive new child arrays, attribute stores, and content arrays. Visible `id` attributes are
+        # moved to non-rendering `-id` metadata before the optional block runs, allowing the block to derive replacement
+        # ids without rendering duplicates. A pre-existing `-id` takes precedence over the visible id.
+        # Translation and parent channels are validated before the subtree is copied or the customization block runs.
+        # The copied subtree has no parent during customization and is attached to the target parent afterward.
+        # @param dx [Numeric, nil] finite x translation. Nil omits the axis
+        # @param dy [Numeric, nil] finite y translation. Nil omits the axis
+        # @param parent [Sumi::Graphics::Element, nil] explicit parent, or the source parent when nil
+        # @yield [element] optional customization hook for each copied element
+        # @yieldparam element [Sumi::Graphics::Element] copied element
+        # @yieldreturn [Object] ignored customization result
+        # @return [Sumi::Graphics::Element] duplicated element
+        # @raise [Sumi::ArgumentError] when the target parent has a different element class
+        # @raise [Sumi::ArgumentError] when a translation is not a finite real number
+        # @raise [Sumi::ArgumentError] when copied attributes or contents contain cyclic payloads
+        # @example Remap source ids on a duplicate
+        #   source = Sumi::Graphics.SVG { rect id: "shape" }.children.first
+        #   copy = source.Duplicate do |node|
+        #     node[:id] = "#{node[:"-id"]}-copy" if node[:"-id"]
+        #   end
+        def Duplicate(dx: nil, dy: nil, parent: nil, &block)
+          dx, dy, target = Subtree.channels(self, dx, dy, parent)
+          duplicated = dup
+          Subtree.prepare(duplicated, &block)
+          Subtree.translate(duplicated, dx, dy)
+          Subtree.attach(duplicated, target)
+        end
+
+        # Duplicates an element subtree along the x-axis.
+        # @param dx [Numeric] x translation
+        # @param parent [Sumi::Graphics::Element, nil] parent for the duplicated subtree
+        # @yield [element] optional customization hook for each copied element
+        # @yieldparam element [Sumi::Graphics::Element] copied element
+        # @yieldreturn [Object] ignored customization result
+        # @return [Sumi::Graphics::Element] duplicated element
+        # @raise [Sumi::ArgumentError] when the target parent has a different element class
+        # @raise [Sumi::ArgumentError] when dx is not a finite real number
+        # @raise [Sumi::ArgumentError] when copied attributes or contents contain cyclic payloads
+        def DuplicateX(dx, parent: nil, &block)
+          ArgumentError.("Duplicate x translation cannot be nil") if dx.nil?
+          Duplicate(dx:, dy: 0, parent:, &block)
+        end
+
+        # Duplicates an element subtree along the y-axis.
+        # @param dy [Numeric] y translation
+        # @param parent [Sumi::Graphics::Element, nil] parent for the duplicated subtree
+        # @yield [element] optional customization hook for each copied element
+        # @yieldparam element [Sumi::Graphics::Element] copied element
+        # @yieldreturn [Object] ignored customization result
+        # @return [Sumi::Graphics::Element] duplicated element
+        # @raise [Sumi::ArgumentError] when the target parent has a different element class
+        # @raise [Sumi::ArgumentError] when dy is not a finite real number
+        # @raise [Sumi::ArgumentError] when copied attributes or contents contain cyclic payloads
+        def DuplicateY(dy, parent: nil, &block)
+          ArgumentError.("Duplicate y translation cannot be nil") if dy.nil?
+          Duplicate(dx: 0, dy:, parent:, &block)
+        end
+
+        # Recursive subtree copier that keeps duplicate implementation state out of the DSL surface.
+        # @api private
+        module Subtree
+          # Validates and normalizes duplicate option channels before copying.
+          # @return [Array<(Integer, Float, Sumi::Graphics::Element, nil)>] normalized dx, dy, and target parent
+          # @raise [Sumi::ArgumentError] when a translation or parent is invalid
+          def self.channels(source, dx, dy, parent)
+            target = parent.nil? ? source.parent : parent
+            unless target.nil? || source.instance_of?(target.class)
+              ArgumentError.("Element type does not match the new parent type: #{source.class}")
+            end
+
+            dx = Scalar.number(dx, context: "duplicate translation", field: :x) unless dx.nil?
+            dy = Scalar.number(dy, context: "duplicate translation", field: :y) unless dy.nil?
+            [dx, dy, target]
+          end
+
+          # Removes copied public ids and applies an optional customization hook.
+          # @api private
+          def self.prepare(element, &block)
+            element.Traverse() do |node|
+              Attribute.hide_id(node)
+              block&.call(node)
+            end
+          end
+
+          # Applies an optional translation to a copied subtree.
+          # @api private
+          def self.translate(element, dx, dy)
+            element.Translate(dx || 0, dy) unless dx.nil? && dy.nil?
+          end
+
+          # Attaches a copied subtree unless it is a detached root copy.
+          # @api private
+          def self.attach(element, target)
+            element.Adopt(target) if target
+            element
+          end
+        end
+
+        private_constant :Subtree
+      end
+    end
+  end
+end

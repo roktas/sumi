@@ -1,0 +1,18 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+CENTER = 13
+CLOVER = <<~PATH
+  m 0,10 c 5.53264,0 10,-4.479747 10,-10 -5.52589,0 -10,4.488702 -10,10
+PATH
+
+SIZE = 2 * CENTER
+
+SVG width: SIZE, height: SIZE do
+  defs { path id: "Clover", d: CLOVER, fill: "purple" }
+
+  4.times do |quarter|
+    leaf = use href: "#Clover", x: CENTER, y: CENTER - 10
+    leaf.Rotate quarter * 90, CENTER, CENTER
+  end
+end.Save

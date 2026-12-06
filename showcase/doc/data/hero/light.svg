@@ -1,0 +1,52 @@
+<?xml version="1.0" standalone="no"?>
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  xmlns:_="http://sumi.alef.tr"
+  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+  xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+  shape-rendering="geometricPrecision"
+  width="578"
+  height="430"
+  viewBox="0 0 578 430"
+>
+  <title>Pacman with its Sumi source</title>
+  <g id="overlay-artwork" inkscape:groupmode="layer" inkscape:label="Drawing" opacity="0.38">
+    <svg xmlns="http://www.w3.org/2000/svg" width="70%" height="70%" fill="purple" viewBox="30 5 122 80" y="15%" x="15%">
+      <mask id="face" fill="black">
+        <rect id="base" width="180" height="90" fill="white"/>
+        <circle id="eye" cx="80" cy="23" r="6"/>
+        <polygon id="mouth" points="70,45 110,15 110,75"/>
+      </mask>
+      <circle id="head" cx="70" cy="45" r="40" mask="url(#face)"/>
+      <symbol id="dot">
+        <title>Dot</title>
+        <circle cx="110" cy="45" r="6"/>
+      </symbol>
+      <g id="dots">
+        <use id="dot-1" href="#dot" class="tile-col-1 tile-col-first"/>
+        <use id="dot-2" href="#dot" class="tile-col-2" x="18"/>
+        <use id="dot-3" href="#dot" class="tile-col-3 tile-col-last" x="36"/>
+      </g>
+    </svg>
+  </g>
+  <g
+    id="overlay-source"
+    fill="#24292e"
+    font-family="JetBrains Mono, monospace"
+    font-size="14"
+    font-weight="500"
+    inkscape:groupmode="layer"
+    inkscape:label="Ruby source"
+  >
+    <text x="28.6" y="91.8" dominant-baseline="central" xml:space="preserve"><tspan fill="#0c2d59">SVG</tspan><tspan> </tspan><tspan fill="#0c2d59">width:</tspan><tspan> </tspan><tspan fill="#0c2d59">180</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">height:</tspan><tspan> </tspan><tspan fill="#0c2d59">90</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">fill:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">purple</tspan><tspan fill="#102b50">"</tspan><tspan> </tspan><tspan fill="#660917">do</tspan></text>
+    <text x="28.6" y="114.2" dominant-baseline="central" xml:space="preserve"><tspan>  </tspan><tspan>mask</tspan><tspan> </tspan><tspan fill="#0c2d59">id:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">face</tspan><tspan fill="#102b50">"</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">fill:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">black</tspan><tspan fill="#102b50">"</tspan><tspan> </tspan><tspan fill="#660917">do</tspan></text>
+    <text x="28.6" y="136.6" dominant-baseline="central" xml:space="preserve"><tspan>    </tspan><tspan>rect</tspan><tspan> </tspan><tspan fill="#0c2d59">id:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">base</tspan><tspan fill="#102b50">"</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">width:</tspan><tspan> </tspan><tspan fill="#0c2d59">180</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">height:</tspan><tspan> </tspan><tspan fill="#0c2d59">90</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">fill:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">white</tspan><tspan fill="#102b50">"</tspan></text>
+    <text x="28.6" y="159" dominant-baseline="central" xml:space="preserve"><tspan>    </tspan><tspan>circle</tspan><tspan> </tspan><tspan fill="#0c2d59">id:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">eye</tspan><tspan fill="#102b50">"</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">cx:</tspan><tspan> </tspan><tspan fill="#0c2d59">80</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">cy:</tspan><tspan> </tspan><tspan fill="#0c2d59">23</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">r:</tspan><tspan> </tspan><tspan fill="#0c2d59">6</tspan></text>
+    <text x="28.6" y="181.4" dominant-baseline="central" xml:space="preserve"><tspan>    </tspan><tspan>polygon</tspan><tspan> </tspan><tspan fill="#0c2d59">id:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">mouth</tspan><tspan fill="#102b50">"</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">points:</tspan><tspan> </tspan><tspan fill="#102b50">%w[</tspan><tspan fill="#102b50">70,45</tspan><tspan> </tspan><tspan fill="#102b50">110,15</tspan><tspan> </tspan><tspan fill="#102b50">110,75</tspan><tspan fill="#102b50">]</tspan></text>
+    <text x="28.6" y="203.8" dominant-baseline="central" xml:space="preserve"><tspan>  </tspan><tspan fill="#660917">end</tspan></text>
+    <text x="28.6" y="248.6" dominant-baseline="central" xml:space="preserve"><tspan>  </tspan><tspan>circle</tspan><tspan> </tspan><tspan fill="#0c2d59">id:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">head</tspan><tspan fill="#102b50">"</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">cx:</tspan><tspan> </tspan><tspan fill="#0c2d59">70</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">cy:</tspan><tspan> </tspan><tspan fill="#0c2d59">45</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">r:</tspan><tspan> </tspan><tspan fill="#0c2d59">40</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">mask:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">url(#face)</tspan><tspan fill="#102b50">"</tspan></text>
+    <text x="28.6" y="293.4" dominant-baseline="central" xml:space="preserve"><tspan>  </tspan><tspan fill="#0c2d59">Symbol</tspan><tspan>(</tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">dot</tspan><tspan fill="#102b50">"</tspan><tspan>)</tspan><tspan> </tspan><tspan>{</tspan><tspan> </tspan><tspan>circle</tspan><tspan> </tspan><tspan fill="#0c2d59">cx:</tspan><tspan> </tspan><tspan fill="#0c2d59">110</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">cy:</tspan><tspan> </tspan><tspan fill="#0c2d59">45</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">r:</tspan><tspan> </tspan><tspan fill="#0c2d59">6</tspan><tspan> </tspan><tspan>}</tspan></text>
+    <text x="28.6" y="315.8" dominant-baseline="central" xml:space="preserve"><tspan>  </tspan><tspan>g</tspan><tspan>(</tspan><tspan fill="#0c2d59">id:</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">dots</tspan><tspan fill="#102b50">"</tspan><tspan>)</tspan><tspan> </tspan><tspan>{</tspan><tspan> </tspan><tspan fill="#0c2d59">TileX</tspan><tspan> </tspan><tspan fill="#102b50">"</tspan><tspan fill="#102b50">dot</tspan><tspan fill="#102b50">"</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">n:</tspan><tspan> </tspan><tspan fill="#0c2d59">3</tspan><tspan>,</tspan><tspan> </tspan><tspan fill="#0c2d59">d:</tspan><tspan> </tspan><tspan fill="#0c2d59">18</tspan><tspan> </tspan><tspan>}</tspan></text>
+    <text x="28.6" y="338.2" dominant-baseline="central" xml:space="preserve"><tspan fill="#660917">end</tspan><tspan>.</tspan><tspan fill="#0c2d59">Save</tspan></text>
+  </g>
+</svg>

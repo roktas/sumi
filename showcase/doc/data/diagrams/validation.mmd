@@ -1,0 +1,12 @@
+%% Render with @mermaid-js/mermaid-cli 12.2.0.
+flowchart TD
+  accTitle: SVG validation lifecycle
+  accDescr: The call, Save, Write, Out, PDF, and PNG operations prepare a document before serialization. Render serializes directly.
+  document["SVG document"] --> checked["Checked output"]
+  document --> direct["Render"]
+  checked --> prepare["PreRender"]
+  prepare --> validate["Validate"]
+  prepare --> lint["Lint"]
+  validate --> output["Serialize SVG"]
+  lint --> output
+  direct --> output

@@ -1,0 +1,32 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+STYLE = {
+  ".active" => {
+    fill: "none", stroke: "purple", "stroke-linecap": "round", "stroke-width": 2.0
+  },
+  ".passive" => {
+    fill: "none", stroke: "lightgrey", "stroke-linecap": "round", "stroke-width": 2.0
+  }
+}.freeze
+
+LOGO = <<~SVG
+  <svg xmlns="http://www.w3.org/2000/svg">
+    <g id="Logo">
+      <path id="Curve" d="m 30,30 c 0,0 18.39,7.089444 18.39,15 C 48.39,52.910556 30,60 30,60 M 30,0 C 30,0 11.61,7.089442 11.61,14.999998 C 11.61,22.910556 30,30 30,30" fill="none"/>
+      <use id="passive-logo" href="#Curve" class="passive" transform="matrix(-1,0,0,1,60,0)"/>
+      <use id="active-logo" href="#Curve" class="active"/>
+    </g>
+  </svg>
+SVG
+
+opacities = [0.8, 0.86, 0.92, 0.97, 1.0].freeze
+fade = proc do |tile, x:, y:, **|
+  tile[:opacity] = opacities.fetch(x + y)
+end
+
+SVG width: 260, height: 135, viewBox: "0 0 260 135" do
+  css STYLE
+  defs { SVG.Evaluate LOGO, self, id: "Logo" }
+  Tile "Logo", nx: 4, dx: 65, ox: 5, ny: 2, dy: 65, oy: 5, proc: fade
+end.Save

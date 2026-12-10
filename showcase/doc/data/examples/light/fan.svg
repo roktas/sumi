@@ -1,0 +1,57 @@
+<?xml version="1.0" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="120" viewBox="0 0 160 120">
+  <rect
+    id="swatch"
+    x="64"
+    y="18"
+    width="32"
+    height="84"
+    rx="6"
+    fill="purple"
+    fill-opacity="0.25"
+    stroke="white"
+    stroke-width="1.5"
+    transform="rotate(-40, 80, 96)"
+  />
+  <rect
+    id="swatch-1"
+    x="64"
+    y="18"
+    width="32"
+    height="84"
+    rx="6"
+    fill="purple"
+    fill-opacity="0.42"
+    stroke="white"
+    stroke-width="1.5"
+    transform="rotate(-20, 80, 96)"
+  />
+  <rect id="swatch-2" x="64" y="18" width="32" height="84" rx="6" fill="purple" fill-opacity="0.6" stroke="white" stroke-width="1.5"/>
+  <rect
+    id="swatch-3"
+    x="64"
+    y="18"
+    width="32"
+    height="84"
+    rx="6"
+    fill="purple"
+    fill-opacity="0.78"
+    stroke="white"
+    stroke-width="1.5"
+    transform="rotate(20, 80, 96)"
+  />
+  <rect
+    id="swatch-4"
+    x="64"
+    y="18"
+    width="32"
+    height="84"
+    rx="6"
+    fill="purple"
+    fill-opacity="1.0"
+    stroke="white"
+    stroke-width="1.5"
+    transform="rotate(40, 80, 96)"
+  />
+  <circle cx="80" cy="96" r="4" fill="white"/>
+</svg>

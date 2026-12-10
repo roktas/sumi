@@ -1,0 +1,15 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+SVG width: 180, height: 90, fill: "purple" do
+  mask id: "face", fill: "black" do
+    rect id: "base", width: 180, height: 90, fill: "white"
+    circle id: "eye", cx: 80, cy: 23, r: 6
+    polygon id: "mouth", points: %w[70,45 110,15 110,75]
+  end
+
+  circle id: "head", cx: 70, cy: 45, r: 40, mask: "url(#face)"
+
+  Symbol("dot") { circle cx: 110, cy: 45, r: 6 }
+  g(id: "dots") { TileX "dot", n: 3, d: 18 }
+end.Save

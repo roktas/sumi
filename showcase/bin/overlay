@@ -1,0 +1,454 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+require "optparse"
+require "ripper"
+require "sumi"
+
+module Overlay
+  THEMES = {
+    "light" => {
+      frame: {fill: "white", stroke: "#cccccc"}.freeze,
+      text: "#24292e",
+      syntax: {
+        blue: "#0c2d59",
+        red: "#660917",
+        string: "#102b50",
+        comment: "#1e3a28"
+      }.freeze
+    }.freeze,
+    "dark" => {
+      frame: {fill: "#222222", stroke: "#333333"}.freeze,
+      text: "#e5e5e5",
+      syntax: {
+        blue: "#79c0ff",
+        red: "#ff7b72",
+        string: "#a5d6ff",
+        comment: "#8b949e"
+      }.freeze
+    }.freeze
+  }.freeze
+
+  def self.format_number(value)
+    rounded = Sumi::F.approx(value, 2)
+    rounded == rounded.to_i ? rounded.to_i.to_s : rounded.to_s
+  end
+
+  module Highlighter
+    BLUE_TOKENS = %i[
+      on_const
+      on_cvar
+      on_float
+      on_gvar
+      on_imaginary
+      on_int
+      on_ivar
+      on_label
+      on_label_end
+      on_rational
+      on_symbeg
+    ]
+      .freeze
+    RED_TOKENS = %i[on_kw on_op].freeze
+    STRING_TOKENS = %i[
+      on_embexpr_beg
+      on_embexpr_end
+      on_heredoc_beg
+      on_heredoc_end
+      on_qsymbols_beg
+      on_qwords_beg
+      on_regexp_beg
+      on_regexp_end
+      on_symbols_beg
+      on_tstring_beg
+      on_tstring_content
+      on_tstring_end
+      on_words_beg
+    ]
+      .freeze
+    COMMENT_TOKENS = %i[on_comment on_embdoc on_embdoc_beg on_embdoc_end].freeze
+
+    def self.colors(theme)
+      palette = THEMES.fetch(theme).fetch(:syntax)
+      {
+        **BLUE_TOKENS.to_h { [it, palette.fetch(:blue)] },
+        **RED_TOKENS.to_h { [it, palette.fetch(:red)] },
+        **STRING_TOKENS.to_h { [it, palette.fetch(:string)] },
+        **COMMENT_TOKENS.to_h { [it, palette.fetch(:comment)] }
+      }.freeze
+    end
+
+    def self.lines(source, theme: "light")
+      normalized = source.gsub("\r\n", "\n")
+      return [] if normalized.empty?
+
+      colors = colors(theme)
+      raw_lines = normalized.lines
+      rows = Array.new(raw_lines.size) { [] }
+      lex_lines!(normalized, raw_lines, rows, colors)
+      rows
+    end
+
+    def self.lex_lines!(normalized, raw_lines, rows, colors)
+      Ripper.lex(normalized).each do |(line, _column), kind, token|
+        append_token!(rows, line - 1, token, colors[kind])
+        if kind == :on___end__
+          append_end_data!(rows, raw_lines, line)
+          break
+        end
+      end
+    end
+
+    def self.append_token!(rows, start_index, token, color)
+      token.lines.each_with_index do |part, offset|
+        text = part.delete_suffix("\n")
+        next if text.empty?
+
+        rows.fetch(start_index + offset) << [text, color]
+      end
+    end
+
+    def self.append_end_data!(rows, raw_lines, end_line)
+      raw_lines[end_line..]&.each_with_index do |raw, offset|
+        text = raw.delete_suffix("\n")
+        rows.fetch(end_line + offset) << [text, nil] unless text.empty?
+      end
+    end
+
+    private_class_method :append_end_data!, :append_token!, :colors, :lex_lines!
+  end
+
+  class Source
+    OUTPUT_METHODS = %i[Out Save Write].freeze
+
+    attr_reader :path, :script
+
+    def self.read(path)
+      path = File.expand_path(path)
+      new(path:, script: File.read(path).rstrip)
+    rescue SystemCallError => e
+      abort("Cannot read #{path}: #{e.message}")
+    end
+
+    def initialize(path:, script:)
+      @path = path
+      @script = script
+    end
+
+    def artwork(view_box: nil)
+      drawing = evaluate
+      unless drawing.is_a?(SVG::Document::Proto) && drawing.Root?() && drawing.Is?(:svg)
+        abort("#{path} must return an SVG document or end with a bare save/output call")
+      end
+
+      drawing[:viewBox] = view_box || drawing[:viewBox] || pixel_view_box(drawing)
+      drawing
+    end
+
+    def code
+      script
+        .gsub("\r\n", "\n")
+        .sub(/\A#![^\n]*\n+/, "")
+        .sub(/\A# frozen_string_literal: true[ \t]*\n+/, "")
+        .lstrip
+    end
+
+    def name = File.basename(path, File.extname(path))
+
+    private
+
+    def evaluate
+      captured = nil
+      result = suppress_output(-> (doc) { captured = doc }) { Sumi.execute_file(path, main: true) }
+      raise result.error if result.error?
+
+      value = result.value
+      value.is_a?(SVG::Document::Proto) ? value : captured
+    end
+
+    def suppress_output(on_output)
+      base = SVG::Document::Base
+      OUTPUT_METHODS.each do |method|
+        base.define_method(method) do |*, **|
+          on_output.call(self)
+          self
+        end
+      end
+
+      yield
+    ensure
+      OUTPUT_METHODS.each { |method| base.remove_method(method) if base.method_defined?(method, false) }
+    end
+
+    def pixel_view_box(drawing)
+      dimensions = %i[width height].map do |key|
+        raw = drawing[key].to_s.strip.sub(/px\z/i, "")
+        Float(raw, exception: false)
+      end
+
+      unless dimensions.all? { |value| value&.finite? && value.positive? }
+        abort("#{path} needs a viewBox or positive pixel dimensions")
+      end
+
+      [0, 0, *dimensions.map { Overlay.format_number(it) }].join(" ")
+    end
+  end
+
+  class Listing
+    FONT_PATH = File.expand_path("../doc/static/fonts/jetbrains-mono.woff2", __dir__)
+    FONT_SIZE = 14
+    # JetBrains Mono's glyph advance is 600 units per em of 1000.
+    COLUMN_WIDTH = FONT_SIZE * 0.6
+    LINE_HEIGHT = FONT_SIZE * 1.6
+    SOURCE_SCOPE_ID = "overlay-source"
+    TAB_WIDTH = 8
+
+    class Line
+      attr_reader :runs, :y
+
+      def initialize(y:, runs:)
+        @y = y
+        @runs = runs
+      end
+
+      def draw(layer, x:)
+        runs = @runs
+        layer.text(x:, y: @y, "dominant-baseline": "central", "xml:space": "preserve") do
+          runs.each do |value, color|
+            # Older WebKit did not inherit xml:space on tspan elements.
+            tspan(value, "xml:space": "preserve", **(color ? {fill: color} : {}))
+          end
+        end
+      end
+    end
+
+    attr_reader :height, :theme, :width
+
+    def initialize(code, theme: "light")
+      @theme = theme
+      rows = Highlighter.lines(code, theme:)
+      code_width = measure(code)
+      @width = [578, code_width + 34].max.ceil
+      @height = [430, (rows.length * LINE_HEIGHT) + 34].max.ceil
+      @x = Overlay.format_number((@width - code_width) / 2.0)
+      @lines = position(rows)
+    end
+
+    def draw(canvas)
+      x = @x
+      lines = @lines
+      canvas.g(id: SOURCE_SCOPE_ID, **text_style, "inkscape:groupmode": "layer", "inkscape:label": "Ruby source") do
+        lines.each { |line| line.draw(self, x:) }
+      end
+    end
+
+    def font_face
+      encoded = [File.binread(FONT_PATH)].pack("m0")
+      SVG::Content.cdata(font_css(encoded))
+    rescue SystemCallError => e
+      abort("Cannot read #{FONT_PATH}: #{e.message}")
+    end
+
+    def viewport = {width:, height:, viewBox: "0 0 #{width} #{height}"}
+
+    private
+
+    def font_css(encoded)
+      <<~CSS
+        @font-face {
+          font-family: "JetBrains Mono";
+          src: url("data:font/woff2;base64,#{encoded}") format("woff2");
+          font-weight: 100 800;
+        }
+      CSS
+    end
+
+    def text_style
+      {
+        fill: THEMES.fetch(@theme).fetch(:text),
+        "font-family": "JetBrains Mono, monospace",
+        "font-size": FONT_SIZE,
+        "font-weight": 500
+      }
+    end
+
+    def measure(code)
+      columns = code.lines(chomp: true).map { expanded_columns(it) }.max || 0
+      columns * COLUMN_WIDTH
+    end
+
+    def expanded_columns(line)
+      column = 0
+      line.each_char do |char|
+        column += char == "\t" ? TAB_WIDTH - (column % TAB_WIDTH) : 1
+      end
+
+      column
+    end
+
+    def position(rows)
+      return [] if rows.empty?
+
+      first_y = (height - ((rows.length - 1) * LINE_HEIGHT)) / 2.0
+      rows.each_with_index.filter_map do |runs, index|
+        next if runs.all? { |value, _| value.strip.empty? }
+
+        Line.new(y: Overlay.format_number(first_y + (index * LINE_HEIGHT)), runs:)
+      end
+    end
+  end
+
+  class Document
+    ARTWORK_SCOPE_ID = "overlay-artwork"
+
+    attr_reader :artwork, :font, :frame, :listing, :name
+
+    def initialize(name:, artwork:, listing:, font:, frame:)
+      @name = name
+      @artwork = artwork
+      @listing = listing
+      @font = font
+      @frame = frame
+    end
+
+    def document
+      overlay = self
+      SVG(
+        artwork.class,
+        **SVG::Document::Inkscape.attributes,
+        **listing.viewport,
+        "shape-rendering": "geometricPrecision"
+      ) { overlay.draw(self) }
+    end
+
+    def draw(canvas)
+      canvas.title("#{name.capitalize} with its Sumi source")
+      canvas.style(listing.font_face) if font
+      draw_frame(canvas) if frame
+      draw_artwork(canvas)
+      listing.draw(canvas)
+    end
+
+    private
+
+    def draw_artwork(canvas)
+      drawing = artwork
+      drawing[:x] = drawing[:y] = "15%"
+      drawing[:width] = drawing[:height] = "70%"
+      scope_styles!(drawing)
+
+      canvas.g(
+        id: ARTWORK_SCOPE_ID,
+        "inkscape:groupmode": "layer",
+        "inkscape:label": "Drawing",
+        opacity: 0.38
+      ) { Append(drawing) }
+    end
+
+    def draw_frame(canvas)
+      palette = THEMES.fetch(listing.theme).fetch(:frame)
+      canvas.rect(x: 0.5, y: 0.5, width: listing.width - 1, height: listing.height - 1, rx: 4, **palette)
+    end
+
+    def scope_styles!(drawing)
+      styles = []
+      drawing.Traverse() { |node| styles << node if node.Is?(:style) }
+      styles.each { |node| rewrite_style_node!(node) }
+    end
+
+    def rewrite_style_node!(node)
+      parent = node.parent
+      index = parent.children.index(node)
+      rewritten = node.contents.map { |content| scope_content(content) }
+      replacement = parent.style(*rewritten, **node.attributes.to_h)
+      replacement.Adopt(parent, index:)
+      node.Orphan()
+    end
+
+    def scope_content(content)
+      return SVG::Content.css(scope_hash(content.content)) if content.is_a?(SVG::Content::CSS)
+      return SVG::Content.cdata(scope_css_text(content.to_s)) if content.is_a?(SVG::Content::CData)
+      return SVG::Content.encoded(scope_css_text(content.to_s)) if content.is_a?(SVG::Content::Encoded)
+
+      content
+    end
+
+    def scope_hash(rules)
+      rules.to_h { |selector, value| [value.is_a?(Hash) ? scope_selectors(selector) : selector, value] }
+    end
+
+    def scope_selectors(selector)
+      selector.to_s.split(",").map { |part| prefix_selector(part.strip) }.join(", ")
+    end
+
+    def scope_css_text(css)
+      css.gsub(/([^{}@]+)\{/) { "#{scope_selectors(Regexp.last_match(1))} {" }
+    end
+
+    def prefix_selector(part)
+      part.empty? || part.start_with?("@", "##{ARTWORK_SCOPE_ID}") ? part : "##{ARTWORK_SCOPE_ID} #{part}"
+    end
+  end
+
+  module CLI
+    def self.call(args)
+      options, positionals = parse_options(args.dup)
+      unless (1..2).cover?(positionals.length)
+        abort("Usage: #{File.basename($PROGRAM_NAME)} [options] SOURCE.sumi [VIEWBOX]")
+      end
+
+      path, bounds = positionals
+      view_box = parse_view_box(bounds) if bounds
+      render_overlay(Source.read(path), view_box, options)
+    end
+
+    def self.render_overlay(source, view_box, options)
+      theme = options.fetch(:theme)
+      listing = Listing.new(source.code, theme:)
+      overlay = Document.new(
+        name: source.name,
+        artwork: source.artwork(view_box:),
+        listing:,
+        **options.slice(:font, :frame)
+      )
+      overlay.document.Save(options[:output] || "#{overlay.name}-overlay.svg")
+    end
+
+    def self.parse_options(argv)
+      options = {theme: "light", font: true, frame: true, output: nil}
+      build_parser(options).parse!(argv)
+      [options, argv]
+    rescue OptionParser::ParseError => e
+      abort(e.message)
+    end
+
+    def self.build_parser(options)
+      OptionParser.new do |opts|
+        opts.banner = "Usage: #{File.basename($PROGRAM_NAME)} [options] SOURCE.sumi [VIEWBOX]"
+        opts.on("-t", "--theme THEME", THEMES.keys, "Color theme (light or dark)") { options[:theme] = it }
+        opts.on("--[no-]font", "Embed JetBrains Mono font") { options[:font] = it }
+        opts.on("--[no-]frame", "Draw outer background and border frame") { options[:frame] = it }
+        opts.on("-o", "--output PATH", "Output SVG path") { options[:output] = it }
+      end
+    end
+
+    def self.parse_view_box(value)
+      coordinates = value.strip.split(/[\s,]+/).map { |part| Float(part) }
+      unless coordinates.size == 4 && coordinates.all?(&:finite?) && coordinates.last(2).min.positive?
+        raise ArgumentError
+      end
+
+      coordinates.map { Overlay.format_number(it) }.join(" ")
+    rescue ArgumentError
+      abort("VIEWBOX needs four numbers and a positive width and height")
+    end
+
+    private_class_method :build_parser, :parse_options, :parse_view_box, :render_overlay
+  end
+
+  private_constant :CLI, :Document, :Highlighter, :Listing, :Source, :THEMES
+
+  def self.main(args) = CLI.call(args)
+end
+
+Overlay.main(ARGV)

@@ -1,0 +1,44 @@
+/*
+ * -----------------------------------------------------------------------------
+ * Diagrams
+ * -----------------------------------------------------------------------------
+ */
+
+.diagram {
+  display: flex;
+  margin: 1.5rem 0;
+  padding: 1rem;
+  overflow-x: auto;
+  border: 1px solid var(--wt-color-border-subtle);
+  border-radius: 0.6rem;
+  background: var(--wt-color-bg-elevated);
+}
+.diagram svg {
+  flex: none;
+  margin-inline: auto;
+  inline-size: max(100%, 26rem);
+  block-size: auto;
+}
+.diagram .label-container,
+.diagram .node polygon,
+.diagram .node rect {
+  fill: var(--wt-color-accent-soft) !important;
+  stroke: var(--wt-color-accent) !important;
+}
+.diagram svg,
+.diagram .label,
+.diagram text {
+  font-family: var(--wt-font-sans) !important;
+}
+.diagram .label,
+.diagram text {
+  color: var(--wt-color-text) !important;
+  fill: var(--wt-color-text) !important;
+}
+.diagram .flowchart-link {
+  stroke: var(--wt-color-text-muted) !important;
+}
+.diagram marker path {
+  fill: var(--wt-color-text-muted) !important;
+  stroke: var(--wt-color-text-muted) !important;
+}

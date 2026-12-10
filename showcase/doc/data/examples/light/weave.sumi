@@ -1,0 +1,23 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+INNER = Geometry::Rect[44, 44]
+OUTER = Geometry::Rect[120, 120]
+
+SVG width: 120, height: 120, viewBox: "0 0 120 120" do
+  defs do
+    pattern id: "stripes", width: 8, height: 8,
+            patternUnits: "userSpaceOnUse", patternTransform: "rotate(45 60 60)" do
+      rect x: 2, width: 4, height: 8, fill: "purple"
+    end
+
+    clipPath id: "disc" do
+      circle cx: 60, cy: 60, r: 48
+    end
+  end
+
+  square length: 120, fill: "url(#stripes)", "clip-path": "url(#disc)"
+
+  circle(cx: 22, cy: 22, r: 22, fill: "purple", stroke: "white", "stroke-width": 6)
+    .Align :center, inner: INNER, outer: OUTER
+end.Save

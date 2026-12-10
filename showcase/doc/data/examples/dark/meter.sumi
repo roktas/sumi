@@ -1,0 +1,20 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+inset = 5
+opacities = Array.new(7, 1) + Array.new(3, 0.3)
+width = 10
+
+step = width + 2
+span = width + ((opacities.size - 1) * step) + (2 * inset)
+
+fade = proc { |led, x:, **| led[:"fill-opacity"] = opacities.fetch(x) }
+
+SVG width: span, height: 30, viewBox: "0 0 #{span} 30" do
+  rect x: 2, y: 2, width: span - 4, height: 26,
+       rx: 4, fill: "none", stroke: "#d8d8d8"
+
+  TileX "led", n: opacities.size, d: step, o: inset, proc: fade do
+    rect y: 5, width:, height: 20, rx: 3, fill: "#7bd88f"
+  end
+end.Save

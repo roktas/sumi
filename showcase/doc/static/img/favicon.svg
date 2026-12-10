@@ -1,1 +1,13 @@
-logo.svg
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-12 -12 84 84" shape-rendering="geometricPrecision">
+  <rect x="-12" y="-12" width="84" height="84" fill="#fff" />
+  <defs>
+    <path
+      id="master"
+      d="m 30,30 c 0,0 18.39,7.089444 18.39,15 C 48.39,52.910556 30,60 30,60 M 30,0 C 30,0 11.61,7.089442 11.61,14.999998 C 11.61,22.910556 30,30 30,30"
+    />
+  </defs>
+  <g fill="none" stroke-linecap="round" stroke-width="6">
+    <use href="#master" stroke="#888891" transform="matrix(-1,0,0,1,60,0)" />
+    <use href="#master" stroke="#800080" />
+  </g>
+</svg>

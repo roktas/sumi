@@ -1,19 +1,50 @@
 # frozen_string_literal: true
 
 require_relative "../test_helper"
+require "sumi/standard"
 
-module Sevgi
+module Sumi
   module Graphics
     class Element
       class ElementInstanceTest < Minitest::Test
-        def test_element_contruction_basics_without_using_blocks
-          root = Element.send(:new, :g, parent: Element::RootParent, attributes: {"data-var": 42}, contents: ["foo"])
+        def test_copies_own_subtrees_and_preserve_ruby_semantics
+          original = Graphics.SVG() { g(id: "group") { text("original", id: "label") } }
+          def original.drawing_label = :drawing
+          original.freeze
+
+          [original.dup, original.clone, original.clone(freeze: false)].each do |copy|
+            assert(Element.root?(copy))
+            assert_nil(copy.parent)
+            refute_same(original.first, copy.first)
+            assert_same(copy, copy.first.parent)
+            assert_same(copy.first, copy.first.first.parent)
+            assert_equal("group", copy.first[:id])
+            copy.first[:id] = "copy"
+            copy.first.circle(r: 2)
+            assert_equal("group", original.first[:id])
+            assert_equal(1, original.first.children.size)
+            original.first[:fill] = "red"
+            assert_nil(copy.first[:fill])
+            original.first.attributes.delete(:fill)
+          end
+
+          refute_respond_to(original.dup, :drawing_label)
+          assert_equal(:drawing, original.clone.drawing_label)
+          assert(original.clone.frozen?)
+          refute(original.clone(freeze: false).frozen?)
+          refute(original.dup.frozen?)
+          detached = original.first.dup
+          assert_nil(detached.parent)
+          refute(Element.root?(detached))
+          assert_equal("group", detached[:id])
+        end
+
+        def test_element_construction_without_block
+          root = Element.root("foo", "data-var": 42)
 
           [
-            :g,
+            :svg,
             root.name,
-            Element::RootParent,
-            root.parent,
             [],
             root.children,
             {"data-var": 42},
@@ -23,6 +54,7 @@ module Sevgi
             true,
             Element.root?(root)
           ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+          assert_nil(root.parent)
 
           child = Element.send(:new, :"missing-glyph", parent: root, attributes: {id: "glyph"})
 
@@ -42,76 +74,7 @@ module Sevgi
           ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
         end
 
-        def test_element_contruction_basics_with_using_blocks
-          child = nil
-          root = Element.send(:new, :g, parent: Element::RootParent, attributes: {"data-var": 42}) do
-            child = missing_glyph(id: "glyph")
-          end
-
-          [
-            :g,
-            root.name,
-            Element::RootParent,
-            root.parent,
-            [child],
-            root.children,
-            {"data-var": 42},
-            root.attributes.to_h,
-            true,
-            Element.root?(root),
-            :"missing-glyph",
-            child.name,
-            root,
-            child.parent,
-            [],
-            child.children,
-            {id: "glyph"},
-            child.attributes.to_h,
-            false,
-            Element.root?(child)
-          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
-        end
-      end
-
-      class ElementClassTest < Minitest::Test
-        def test_arguments_parsing_without_any_arguments
-          parsed = Dispatch.parse(:svg)
-
-          [
-            {},
-            parsed[:attributes],
-            [],
-            parsed[:contents]
-          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
-
-          assert_raises(ArgumentError) { Dispatch.parse(:svg, ["foo"]) }
-        end
-
-        def test_arguments_parsing_with_various_arguments
-          parsed = Dispatch.parse(:svg, "foo", "bar & baz", x: 19, y: 42)
-
-          [
-            {x: 19, y: 42},
-            parsed[:attributes],
-            [Content::Encoded, Content::Encoded],
-            parsed[:contents].map(&:class),
-            ["foo", "bar &amp; baz"],
-            parsed[:contents].map(&:to_s)
-          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
-        end
-
-        def test_arguments_parsing_with_explicit_content_object_arguments
-          parsed = Dispatch.parse(:svg, Content::Verbatim.new("bar & baz"))
-
-          [
-            [Content::Verbatim],
-            parsed[:contents].map(&:class),
-            ["bar & baz"],
-            parsed[:contents].map(&:to_s)
-          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
-        end
-
-        def test_root_element_construction
+        def test_element_construction_with_block
           child = nil
           root = Element.root("data-var": 42) do
             child = missing_glyph(id: "glyph")
@@ -120,8 +83,6 @@ module Sevgi
           [
             :svg,
             root.name,
-            Element::RootParent,
-            root.parent,
             [child],
             root.children,
             {"data-var": 42},
@@ -139,23 +100,249 @@ module Sevgi
             false,
             Element.root?(child)
           ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+          assert_nil(root.parent)
+        end
+      end
+
+      class ElementClassTest < Minitest::Test
+        def test_construction_rejects_mixed_tree_classes_atomically
+          base = Element.root
+          document = Document::Minimal.root
+          calls = 0
+          value = Object.new.tap do |object|
+            object.define_singleton_method(:to_s) {
+              calls += 1
+              "red"
+            }
+          end
+
+          [
+            -> { Document::Minimal.element(:rect, {fill: value}, parent: base) { calls += 1 } },
+            -> { Element.element(:rect, {fill: value}, parent: document) { calls += 1 } }
+          ].each do |construction|
+            error = assert_raises(Sumi::ArgumentError, &construction)
+
+            assert_match(/parent type/i, error.message)
+          end
+
+          assert_empty(base.children)
+          assert_empty(document.children)
+          assert_equal(0, calls)
+
+          child = Document::Minimal.element(:rect, parent: document)
+          assert_same(document, child.parent)
+        end
+
+        def test_element_valid_is_total
+          [
+            true,
+            Element.valid?(:marker),
+            true,
+            Element.valid?("marker"),
+            false,
+            Element.valid?(:foobar),
+            false,
+            Element.valid?(:foo?),
+            false,
+            Element.valid?("bad name"),
+            false,
+            Element.valid?(Object.new)
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        end
+
+        def test_element_hides_method_name_normalizer
+          refute_respond_to(Element, :id)
+        end
+
+        def test_element_accepts_empty_arguments_and_rejects_unknown_types
+          node = Element.element(:svg)
+
+          [
+            {},
+            node.attributes.to_h,
+            [],
+            node.contents
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+
+          error = assert_raises(ArgumentError) { Element.element(:svg, ["foo"]) }
+          assert_match(/Hash, String, or Content/, error.message)
+        end
+
+        def test_element_splits_text_and_attributes
+          node = Element.root("foo", "bar & baz", x: 19, y: 42)
+
+          [
+            {x: 19, y: 42},
+            node.attributes.to_h,
+            [Content::Encoded, Content::Encoded],
+            node.contents.map(&:class),
+            ["foo", "bar &amp; baz"],
+            node.contents.map(&:to_s)
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        end
+
+        def test_element_applies_attribute_hashes_in_order
+          first = {id: "mark", class: "base", style: {fill: "red"}, omitted: nil}
+          second = {"id" => "latest", "class+" => "hot", "style+" => {stroke: "blue"}}
+
+          node = Element.element(:rect, first, "encoded", second, Content.verbatim("verbatim"), {hidden: nil})
+
+          assert_equal(
+            {id: "latest", class: "base hot", style: {fill: "red", stroke: "blue"}},
+            node.attributes.to_h
+          )
+          assert_equal(%w[encoded verbatim], node.contents.map(&:to_s))
+          assert_instance_of(Content::Encoded, node.contents.first)
+          assert_instance_of(Content::Verbatim, node.contents.last)
+
+          first[:style][:fill] = "changed"
+          second["style+"][:stroke] = "changed"
+          assert_equal({fill: "red", stroke: "blue"}, node.attributes[:style])
+        end
+
+        def test_element_rejects_collisions_within_one_hash
+          error = assert_raises(ArgumentError) do
+            Element.element(:rect, {fill: "red"}, {"class" => "a", :class => "b"})
+          end
+
+          assert_match(/collide/i, error.message)
+        end
+
+        def test_element_preserves_content_objects
+          node = Element.element(:svg, Content.verbatim("bar & baz"))
+
+          [
+            [Content::Verbatim],
+            node.contents.map(&:class),
+            ["bar & baz"],
+            node.contents.map(&:to_s)
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        end
+
+        def test_root_builds_svg_parent_and_children
+          child = nil
+          root = Element.root("data-var": 42) do
+            child = missing_glyph(id: "glyph")
+          end
+
+          [
+            :svg,
+            root.name,
+            [child],
+            root.children,
+            {"data-var": 42},
+            root.attributes.to_h,
+            true,
+            Element.root?(root),
+            :"missing-glyph",
+            child.name,
+            root,
+            child.parent,
+            [],
+            child.children,
+            {id: "glyph"},
+            child.attributes.to_h,
+            false,
+            Element.root?(child)
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+          assert_nil(root.parent)
+        end
+
+        def test_subclass_methods_do_not_override_tree_plumbing
+          klass = Class.new(Document::Minimal)
+          %i[attach root? tree_children tree_parent].each do |method|
+            klass.define_singleton_method(method) { |*| raise "shadowed #{method}" }
+          end
+
+          root = klass.root { rect }
+          child = root.children.first
+
+          [
+            true,
+            root.Root?(),
+            false,
+            child.Root?(),
+            root,
+            child.parent,
+            [child],
+            root.children
+          ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        end
+
+        def test_standard_elements_round_trip_through_dsl
+          special_children = {
+            feDiffuseLighting: [:feDistantLight],
+            feSpecularLighting: [:feDistantLight]
+          }
+
+          Standard.elements.each do |name|
+            element = nil
+
+            SVG(:minimal) do
+              element = Element(name) do
+                special_children.fetch(name, []).each { Element(it) }
+              end
+            end
+
+            assert_equal(name, element.name)
+            assert(Standard.conform(name, attributes: element.attributes.keys, elements: element.children.map(&:name)))
+          end
+        end
+
+        def test_element_captures_attribute_values_in_a_single_pass
+          calls = 0
+          value = Object.new
+          value.define_singleton_method(:to_s) {
+            calls += 1
+            "red"
+          }
+
+          root = Element.root do
+            rect(fill: value)
+          end
+
+          assert_equal(1, calls)
+          assert_equal("red", root.children.first.attributes[:fill])
         end
       end
 
       class ElementMethodMissingTest < Minitest::Test
-        def setup = %i[svg marker].each { Element.remove_method(it) if Element.method_defined?(it) }
+        CACHED = %i[svg marker missing_glyph missing-glyph foreignObject].freeze
+
+        def setup
+          CACHED.each { |method| Element.remove_method(method) if Element.method_defined?(method) }
+        end
 
         def teardown = setup
 
-        def test_respond_to_returns_true
+        def test_respond_to_accepts_svg_element_names
           assert_respond_to(Element.root, :marker)
+        end
+
+        def test_respond_to_rejects_invalid_svg_names
+          refute_respond_to(Element.root, :foobar)
+        end
+
+        def test_respond_to_rejects_ruby_suffixes
+          %i[foo? foo! foo= Root?].each { refute_respond_to(Element.root, it) }
         end
 
         def test_invalid_element_name_raises_exception
           assert_raises(NameError) { Element.root { foobar } }
         end
 
-        def test_method_missing_caching_with_block
+        def test_method_missing_caches_camelcase_elements
+          refute(Element.method_defined?(:foreignObject))
+
+          root = Element.root do
+            foreignObject(id: "foreign")
+          end
+
+          assert(Element.method_defined?(:foreignObject))
+          assert_equal(:foreignObject, root.children.first.name)
+        end
+
+        def test_method_missing_caches_nested_element_methods
           refute(Element.method_defined?(:svg))
           refute(Element.method_defined?(:marker))
 
@@ -175,6 +362,43 @@ module Sevgi
 
           assert(Element.method_defined?(:svg))
           assert(Element.method_defined?(:marker))
+        end
+
+        def test_method_missing_caches_underscore_aliases
+          refute(Element.method_defined?(:missing_glyph))
+          refute(Element.method_defined?(:"missing-glyph"))
+
+          root = Element.root do
+            missing_glyph(id: "glyph")
+          end
+
+          assert(Element.method_defined?(:missing_glyph))
+          refute(Element.method_defined?(:"missing-glyph"))
+          assert_equal(:"missing-glyph", root.children.first.name)
+        end
+
+        def test_cached_methods_use_receiver_class
+          subclass = Class.new(Element)
+
+          Element.root { marker }
+          child = subclass.root { marker }.children.first
+
+          assert_instance_of(subclass, child)
+        end
+
+        def test_dynamic_methods_apply_multiple_attribute_hashes
+          first = {id: "mark", class: "base"}
+          root = Element.root
+
+          initial = root.rect(first, "encoded", {"class+" => "hot"}, Content.verbatim("verbatim"), style: {fill: "red"})
+          cached = root.rect({style: {fill: "blue"}}, {"style+" => {stroke: "black"}}, hidden: nil)
+
+          assert_equal({id: "mark", class: "base hot", style: {fill: "red"}}, initial.attributes.to_h)
+          assert_equal(%w[encoded verbatim], initial.contents.map(&:to_s))
+          assert_equal({style: {fill: "blue", stroke: "black"}}, cached.attributes.to_h)
+
+          first[:id] = "changed"
+          assert_equal("mark", initial.attributes[:id])
         end
 
         def test_subclass_method_missing_caching_affects_parent
@@ -210,7 +434,18 @@ module Sevgi
           assert(Element.method_defined?(:marker))
         end
 
-        def test_root_element_construction_doesnt_define_an_svg_method
+        def test_respond_to_does_not_cache_invalid_element_names
+          root = Element.root
+          dispatch = Element.const_get(:Dispatch, false)
+          before = dispatch.instance_variable_get(:@tags)&.size || 0
+
+          10.times { |index| refute_respond_to(root, :"unknown_tag_#{index}") }
+
+          after = dispatch.instance_variable_get(:@tags)&.size || 0
+          assert_equal(before, after)
+        end
+
+        def test_root_element_construction_does_not_define_svg_method
           refute(Element.method_defined?(:svg))
           refute(Element.method_defined?(:marker))
 
@@ -226,6 +461,34 @@ module Sevgi
 
           refute(Element.method_defined?(:svg))
           assert(Element.method_defined?(:marker))
+        end
+
+        def test_external_private_and_kernel_calls_raise_nomethod_error
+          klass = Class.new(Document::Minimal) do
+            private
+
+            def marker = :hidden
+          end
+
+          doc = klass.root
+
+          refute_respond_to(doc, :marker)
+          refute_respond_to(doc, :puts)
+          assert_raises(NoMethodError) { doc.marker }
+          assert_raises(NoMethodError) { doc.puts("x") }
+          refute(Element.method_defined?(:marker))
+          refute(Element.method_defined?(:puts))
+        end
+
+        def test_inspect_summarizes_element_without_expanding_subtree
+          doc = SVG(:minimal, id: "canvas") do
+            rect(id: "box")
+            circle
+          end
+
+          assert_match(/\A#<Sumi::Graphics::Document::Minimal <svg> #canvas children=2>\z/, doc.inspect)
+          assert_match(/\A#<Sumi::Graphics::Document::Minimal <rect> #box children=0>\z/, doc.children[0].inspect)
+          assert_match(/\A#<Sumi::Graphics::Document::Minimal <circle> children=0>\z/, doc.children[1].inspect)
         end
       end
     end

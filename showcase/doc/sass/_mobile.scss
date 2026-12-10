@@ -1,0 +1,189 @@
+/*
+ * -----------------------------------------------------------------------------
+ * Responsive
+ * -----------------------------------------------------------------------------
+ */
+
+@media screen and (max-width: 1100px) {
+  .content:not(.home-content) .showcase-flow {
+    grid-template-columns: 1fr;
+  }
+}
+@media screen and (max-width: 1024px) {
+  .home-content .showcase-flow {
+    grid-template-columns: 1fr;
+  }
+}
+@media screen and (max-width: 1100px) and (not (any-pointer: coarse)) {
+  .home-content .showcase-flow {
+    grid-template-columns: 1fr;
+  }
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Mobile Menu
+ * Z-index: overlay(199) < menu(200) < header(201)
+ * -----------------------------------------------------------------------------
+ */
+
+.mobile-menu-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 0.5rem;
+  margin-right: auto;
+  cursor: pointer;
+  color: var(--wt-color-text);
+  transition: color 150ms;
+  -webkit-tap-highlight-color: rgba(0, 0, 0, 0);
+}
+.mobile-menu-toggle:active {
+  color: var(--wt-color-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mobile-menu-toggle:hover {
+    color: var(--wt-color-accent);
+  }
+}
+.mobile-menu-toggle .close-icon {
+  display: none;
+}
+.mobile-menu-toggle[aria-expanded="true"] .menu-icon {
+  display: none;
+}
+.mobile-menu-toggle[aria-expanded="true"] .close-icon {
+  display: block;
+}
+.mobile-menu-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.4);
+  z-index: 199;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+.mobile-menu-overlay.active {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+.mobile-menu {
+  position: fixed;
+  top: calc(var(--wt-header-height) + env(safe-area-inset-top, 0px));
+  left: 0;
+  width: min(260px, 70vw);
+  /* iOS jank fix: --vh-full set by JS, fallback to lvh. See base.html. */
+  height: calc(var(--vh-full, 100lvh) - var(--wt-header-height) - env(safe-area-inset-top, 0px));
+  background: var(--wt-color-bg-elevated);
+  border-right: 1px solid var(--wt-color-border-subtle);
+  z-index: 200;
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.mobile-menu.active {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mobile-menu-overlay {
+    transition:
+      opacity 200ms ease-out,
+      visibility 0s linear 200ms;
+  }
+  .mobile-menu-overlay.active {
+    transition:
+      opacity 200ms ease-out,
+      visibility 0s;
+  }
+  .mobile-menu {
+    transition:
+      transform 250ms ease-out,
+      visibility 0s linear 250ms;
+  }
+  .mobile-menu.active {
+    transition:
+      transform 250ms ease-out,
+      visibility 0s;
+  }
+}
+.mobile-menu-content {
+  padding: 1rem 0.75rem 2rem;
+}
+.mobile-menu .search-container {
+  margin-inline-end: 0;
+  margin-block-end: 1rem;
+}
+.mobile-menu .search-container #search-input {
+  box-sizing: border-box;
+  inline-size: 100%;
+}
+.mobile-menu #search-results {
+  position: static;
+  inline-size: auto;
+  margin-block-start: 0.5rem;
+}
+.mobile-menu-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.mobile-nav-item {
+  display: block;
+  padding: 0.6rem 0.75rem;
+  font-size: 0.95rem;
+  font-weight: 500;
+  color: var(--wt-color-text);
+  border-radius: 0.375rem;
+  transition:
+    background 150ms,
+    color 150ms;
+}
+.mobile-nav-item:active {
+  background: var(--wt-color-accent-soft);
+}
+@media (hover: hover) and (pointer: fine) {
+  .mobile-nav-item:hover {
+    background: var(--wt-color-bg-soft);
+  }
+}
+.mobile-menu-divider {
+  height: 1px;
+  background: var(--wt-color-border-subtle);
+  margin: 1rem 0;
+}
+.mobile-menu-toc .doc-nav-tree {
+  width: 100%;
+}
+.mobile-menu-toc .nav-page {
+  font-size: 1rem;
+}
+.mobile-menu-toc .nav-section-title {
+  font-size: 1.05rem;
+  padding-inline: 0.75rem;
+}
+.mobile-menu-toc .nav-outline-link,
+.mobile-menu-toc .nav-outline-branch > summary,
+.mobile-menu-toc .nav-outline-children a {
+  font-size: 0.9rem;
+}
+
+/*
+ * Specific breakdown point for Hero Grid
+ */
+@media screen and (max-width: 900px) {
+  .hero-header .welcome {
+    padding-inline-end: 0;
+  }
+  .hero .hero-image {
+    display: none;
+  }
+}

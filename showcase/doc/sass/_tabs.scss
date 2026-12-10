@@ -1,0 +1,340 @@
+/*
+ * -----------------------------------------------------------------------------
+ * Tabs
+ * -----------------------------------------------------------------------------
+ */
+
+.example-index {
+  margin: 1.5rem 0;
+  padding: 0.875rem 1rem;
+  border: 1px solid var(--wt-color-border-subtle);
+  border-radius: 0.5rem;
+  background: var(--wt-color-bg-elevated);
+}
+.example-index > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+.example-index > summary:focus-visible {
+  outline-offset: 4px;
+}
+.example-index > table {
+  width: 100%;
+}
+.example-index > table th:first-child,
+.example-index > table td:first-child {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.tabs {
+  --tabs-preview-size: 70%;
+
+  display: flex;
+  flex-direction: column;
+  max-width: 100%;
+  background: var(--wt-color-bg-soft);
+  border-radius: 0.5rem;
+  border: 1px solid var(--wt-color-border-subtle);
+  margin: 1.5rem 0;
+  overflow: clip;
+  padding-top: 4px;
+}
+.showcase-flow > .tabs {
+  background: var(--wt-color-card-bg);
+  border-color: var(--wt-color-card-border);
+}
+.tabs-header {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  background: inherit;
+}
+.tabs-list {
+  display: flex;
+  align-items: stretch;
+  flex: none;
+  margin-inline-start: auto;
+}
+.tabs:not(.titled) .tabs-list {
+  margin-inline-start: 0;
+}
+.tabs .tabs-title {
+  display: flex;
+  flex: 1 1 5rem;
+  align-items: center;
+  justify-content: flex-start;
+  min-width: 0;
+  min-block-size: 49px;
+  margin: 0;
+  padding: 0.875rem 1rem 0.875rem 1.25rem;
+  overflow: clip;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.tabs .tabs-title-link {
+  overflow: hidden;
+  color: var(--wt-color-text);
+  text-decoration: none;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tabs .tabs-title-link:focus-visible {
+  color: var(--wt-color-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .tabs .tabs-title-link:hover {
+    color: var(--wt-color-accent);
+    text-decoration: none;
+  }
+}
+html[data-theme="dark"] .tabs .tabs-title-link:not(:hover):not(:focus-visible) {
+  color: var(--wt-color-text-soft);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tabs .tabs-title-link:not(:hover):not(:focus-visible) {
+    color: var(--wt-color-text-soft);
+  }
+}
+.tabs .input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+.tabs .label {
+  padding: 0.875rem 1.25rem;
+  margin-top: 0;
+  background: transparent;
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 1.1rem;
+  color: var(--wt-color-text-muted);
+  transition:
+    background 150ms,
+    color 150ms;
+  border-bottom: 2px solid transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.tabs .label:is(:focus-visible, :active) {
+  border-radius: 0.3rem 0.3rem 0 0;
+}
+.tabs .label:is(:focus-visible, :active)::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.5rem;
+  bottom: 0;
+  height: 2px;
+  background: var(--wt-color-text-muted);
+  pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+  .tabs .label:hover {
+    color: var(--wt-color-text);
+    background: var(--wt-color-bg-elevated);
+    border-radius: 0.3rem 0.3rem 0 0;
+  }
+  .tabs .label:hover::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0.5rem;
+    bottom: 0;
+    height: 2px;
+    background: var(--wt-color-text-muted);
+    pointer-events: none;
+  }
+  .showcase-flow > .tabs:has(.label[aria-selected="false"]:hover) .label[aria-selected="true"] {
+    background: transparent;
+  }
+}
+.tabs:has(> .input[data-panel="svg"]:checked) [data-panel-tab="svg"],
+.tabs:has(> .input[data-panel="ruby"]:checked) [data-panel-tab="ruby"],
+.tabs:has(> .input[data-panel="xml"]:checked) [data-panel-tab="xml"] {
+  border-radius: 0.3rem 0.3rem 0 0;
+  background: var(--wt-color-bg-elevated);
+  color: var(--wt-color-text);
+}
+.tabs:has(> .input[data-panel="svg"]:checked) [data-panel-tab="svg"]::after,
+.tabs:has(> .input[data-panel="ruby"]:checked) [data-panel-tab="ruby"]::after,
+.tabs:has(> .input[data-panel="xml"]:checked) [data-panel-tab="xml"]::after {
+  content: "";
+  position: absolute;
+  inset-inline: 0.5rem;
+  bottom: 0;
+  height: 2px;
+  background: var(--wt-color-accent);
+  pointer-events: none;
+}
+.tabs .label:focus-visible {
+  z-index: 1;
+  outline: 2px solid var(--wt-focus-outline, var(--wt-color-accent));
+  outline-offset: -2px;
+}
+:root:not([data-pointer-focus]) .tabs .label[aria-selected="true"]:focus-visible::after {
+  background: transparent;
+}
+.tabs .label:active {
+  background: var(--wt-color-bg-elevated);
+}
+.tabs .label svg {
+  display: block;
+  flex: none;
+  inline-size: 1em;
+  block-size: 1em;
+}
+.tabs .panel {
+  display: none;
+  padding: 0;
+  background: var(--wt-color-bg-elevated);
+  width: 100%;
+  min-height: 200px;
+}
+/* Code panels reuse pre padding without rendering a card inside the tab. */
+.tabs .panel.code-panel {
+  padding: 0;
+  background: var(--wt-color-code-bg);
+}
+.tabs .panel.code-panel .code-block {
+  height: 100%;
+  margin: 0;
+}
+.tabs .panel.code-panel pre {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.showcase-flow .tabs .panel.code-panel > div {
+  height: 100%;
+}
+.showcase-flow .tabs .panel.code-panel pre {
+  min-height: 100%;
+  overflow-x: auto;
+  scrollbar-color: var(--wt-color-text-soft) transparent;
+}
+.showcase-flow .tabs .panel.code-panel pre::-webkit-scrollbar-thumb {
+  background: var(--wt-color-text-soft);
+}
+/* SVG render panel - center the image */
+.tabs .panel.svg-panel {
+  align-items: center;
+  justify-content: center;
+  padding-block: 2rem;
+}
+.tabs .theme-dark {
+  display: none;
+}
+html[data-theme="dark"] .tabs .theme-light,
+html[data-theme="dark"] .tabs .svg-preview.theme-light {
+  display: none;
+}
+html[data-theme="dark"] .tabs .theme-dark {
+  display: block;
+}
+html[data-theme="dark"] .tabs .svg-preview.theme-dark {
+  display: flex;
+}
+.tabs .svg-output {
+  inline-size: var(--tabs-preview-size);
+}
+.tabs .svg-preview {
+  align-items: center;
+  justify-content: center;
+  inline-size: 100%;
+  block-size: 100%;
+}
+.tabs .svg-preview.theme-light {
+  display: flex;
+}
+.tabs .panel.svg-panel svg {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  max-inline-size: 100%;
+  max-block-size: 100%;
+  margin: 0 auto;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .tabs .theme-light,
+  :root:not([data-theme="light"]) .tabs .svg-preview.theme-light {
+    display: none;
+  }
+  :root:not([data-theme="light"]) .tabs .theme-dark {
+    display: block;
+  }
+  :root:not([data-theme="light"]) .tabs .svg-preview.theme-dark {
+    display: flex;
+  }
+}
+.tabs:has(> .input[data-panel="svg"]:checked) > .svg-panel {
+  display: flex;
+}
+.tabs:has(> .input[data-panel="ruby"]:checked) > .ruby-panel,
+.tabs:has(> .input[data-panel="xml"]:checked) > .svg-code-panel {
+  display: block;
+}
+/* Mobile responsiveness */
+@media screen and (max-width: 48rem) {
+  .showcase-flow > .tabs {
+    block-size: var(--wt-showcase-card-height-mobile);
+  }
+  .tabs .panel {
+    min-height: 150px;
+    margin: 0;
+  }
+  .tabs .panel.svg-panel {
+    padding-block: 1.5rem;
+  }
+}
+
+@media screen and (max-width: 48rem),
+  screen and (max-width: 80rem) and (any-pointer: coarse) {
+  .tabs[data-example] {
+    padding-block-start: 0;
+  }
+  .tabs[data-example] .tabs-list {
+    flex: 0 0 auto;
+  }
+  .tabs[data-example]:not(.titled) .tabs-list {
+    flex: 1 1 auto;
+  }
+  .tabs[data-example] .label {
+    flex: 1 1 0;
+    min-inline-size: 3rem;
+    min-block-size: 44px;
+    padding: 0;
+    font-size: 1.5rem;
+  }
+  .tabs.titled .label {
+    flex: 0 0 auto;
+    inline-size: clamp(3rem, 4vw + 1.25rem, 3.75rem);
+    font-size: 1.125rem;
+  }
+  .tabs.titled .tabs-title {
+    flex: 1 1 0;
+    min-block-size: 44px;
+    block-size: 44px;
+    padding-block: 0;
+    padding-inline: 1rem 0.25rem;
+    font-size: 0.9rem;
+  }
+  .content:has(> .showcase-flow) {
+    container-type: inline-size;
+  }
+  @container (width < 46.5rem) {
+    .showcase-flow {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
+@media screen and (max-width: 340px) {
+  .showcase-flow .tabs.titled .tabs-title {
+    padding-right: 0.125rem;
+    padding-left: 0.5rem;
+    font-size: 0.75rem;
+  }
+}

@@ -1,0 +1,7 @@
+%% Render with @mermaid-js/mermaid-cli 12.2.0.
+flowchart TD
+  accTitle: Derender round trip
+  accDescr: SVG or XML input becomes an immutable Derender node, which either generates Sumi source or evaluates directly into an SVG tree.
+  input["SVG/XML input"] --> node["Derender node"]
+  node --> source["Sumi source"]
+  node --> tree["Evaluated SVG tree"]

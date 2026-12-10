@@ -1,0 +1,1230 @@
+themes:
+  - id: documents
+    title: Documents
+    summary: Choose a document profile and control when Sumi prepares or renders it.
+  - id: composition
+    title: Composition
+    summary: Build an SVG tree, then move, group, or reuse its branches.
+  - id: context
+    title: Context & traversal
+    summary: Query the current element and move through its parents or children.
+  - id: drawing
+    title: Drawing helpers
+    summary: Draw common shape and line patterns without hand-writing path data.
+  - id: transforms
+    title: Transforms
+    summary: Attach SVG transforms without assembling transform strings.
+  - id: layout
+    title: Layout & repetition
+    summary: Arrange repeated work with alignment, tiling, grids, and pages.
+  - id: round-trip
+    title: Round trip & reuse
+    summary: Convert SVG/XML, load files, and reuse callable modules.
+  - id: quality
+    title: Quality & inspection
+    summary: Validate SVG structure and inspect element identity before output.
+  - id: output
+    title: Output
+    summary: Render, print, save, and export drawings.
+  - id: editors
+    title: Editors & metadata
+    summary: Add Inkscape pages and metadata, including RDF licenses.
+  - id: script-tools
+    title: Script tools
+    summary: Work with the top-level commands available in `.sumi` scripts.
+
+letters:
+  "_":
+    - name: "_"
+      anchor: text-content
+      summary: Add floating encoded text or content at the current point in the tree.
+      provider: underscore
+      context: document
+      themes: [composition]
+      code: '_ "© 2026 Acme Studio"'
+
+  A:
+    - name: Adopt
+      anchor: adopt
+      summary: Move an existing subtree under a new parent.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        toolbar = g id: "toolbar"
+        export = text "Export", x: 8, y: 16
+        export.Adopt toolbar
+    - name: AdoptFirst
+      anchor: adopt-first
+      summary: Move an existing subtree to the first position under a parent.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        legend = g { text "Online", x: 12, y: 4 }
+        status = circle r: 4, fill: "seagreen"
+        status.AdoptFirst legend
+    - name: Align
+      anchor: align
+      summary: Center an element by comparing an inner and outer box.
+      provider: transform
+      context: document
+      themes: [layout, transforms]
+      code: |
+        label = Sumi::Geometry::Rect[32, 12]
+        card = Sumi::Geometry::Rect[120, 48]
+        title = text "BOARDING", x: 0, y: 10
+        title.Align :center, inner: label, outer: card
+      see: /geometry/#alignment
+      see_title: geometry alignment
+    - name: Ancestral
+      anchor: ancestral
+      summary: Read merged `-context` data from the current element and its ancestors. The leading `-` keeps this data in memory and out of SVG output. The nearest element wins when keys repeat.
+      provider: underscore
+      context: document
+      themes: [context, composition]
+      code: |
+        g "-context": {radius: 10, tone: "tomato"} do
+          g "-context": {tone: "gold"} do
+            context = self.Ancestral # internal, not rendered
+            circle r: context[:radius], fill: context[:tone]
+          end
+        end
+    - name: Append
+      anchor: append
+      summary: Move existing elements to the end of a new parent's children.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        button = g id: "checkout"
+        icon = circle cx: 8, cy: 8, r: 6, fill: "seagreen"
+        label = text "Pay now", x: 20, y: 12
+        button.Append icon, label
+
+    - name: ArcBy
+      anchor: arc-by
+      summary: Draw an SVG elliptical arc to a relative endpoint.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'ArcBy x: 4, y: 12, dx: 20, dy: 0, rx: 10, ry: 6, sweep: true, fill: "none", stroke: "black"'
+      see: /geometry/#arcs-and-ellipses
+      see_title: calculated arcs and ellipses
+    - name: ArcTo
+      anchor: arc-to
+      summary: Draw an SVG elliptical arc between absolute endpoints.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'ArcTo x1: 4, y1: 12, x2: 24, y2: 12, rx: 10, ry: 6, sweep: true, fill: "none", stroke: "black"'
+      see: /geometry/#arcs-and-ellipses
+      see_title: calculated arcs and ellipses
+
+  B:
+    - name: base
+      anchor: base
+      summary: Register shared drawing steps that run before a callable module's public methods.
+      provider: graphics::module
+      context: module
+      run: script
+      contract: callable
+      themes: [composition, round-trip]
+      code: |
+        status = SVG.Module do
+          base { circle r: 8, fill: "seagreen" }
+          def call = path d: "M -4 0 L -1 3 L 5 -4", fill: "none", stroke: "white"
+        end
+        SVG :minimal do
+          Call status
+        end.Render
+
+  C:
+    - name: Call
+      anchor: call
+      summary: Run a configured Ruby module as a drawing step on the current element.
+      provider: call
+      context: document
+      run: script
+      contract: callable
+      themes: [composition, round-trip]
+      code: |
+        price = SVG.Module do
+          def call(value) = text "$#{value}", x: 8, y: 16
+        end
+        SVG :minimal do
+          Call price, 48
+        end.Render
+      see: /compose/#callable-modules
+      see_title: callable modules
+    - name: Canvas
+      anchor: canvas
+      summary: Build a canvas from a paper profile or explicit dimensions and margins.
+      provider: toplevel
+      context: script
+      themes: [documents, layout, script-tools]
+      code: |
+        canvas = Canvas width: 80, height: 50, margins: 5
+        SVG :minimal, canvas do
+          rect width: canvas.inner.width, height: canvas.inner.height
+        end.Render
+    - name: CData
+      anchor: cdata
+      summary: Join the element's direct text values for SVG validation.
+      provider: validate
+      context: document
+      themes: [quality, composition]
+      code: |
+        label = text "Total", "$48"
+        label.CData # => "Total\n$48"
+    - name: Classes
+      anchor: classes
+      summary: Read distinct CSS class names without changing the element.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        row = g class: [:invoice, "overdue invoice"]
+        text row.Classes.join(" "), y: 12
+    - name: Classify
+      anchor: classify
+      summary: Add CSS class tokens without duplicating existing values.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        row = g class: "invoice-row"
+        row.Classify :overdue, "needs-review"
+    - name: Comment
+      anchor: comment
+      summary: Insert a validated XML comment.
+      provider: underscore
+      context: document
+      themes: [composition, quality]
+      code: 'Comment "Invoice totals calculated on 2026-07-14"'
+    - name: css
+      anchor: css
+      summary: Turn a Ruby hash into a readable SVG style element.
+      provider: wrappers
+      context: document
+      themes: [composition, drawing]
+      code: |
+        css ".alert" => {fill: "tomato", stroke: "white", "stroke-width": 2}
+        circle class: "alert", cx: 10, cy: 10, r: 8
+
+  D:
+    - name: Decompile
+      anchor: decompile
+      summary: Parse inline SVG/XML into an inspectable immutable Derender node.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools]
+      code: |
+        node = Decompile '<rect id="mark" width="4" height="2"/>', id: "mark"
+        node.attributes
+      see: /derender/#inspect
+      see_title: inspecting Derender nodes
+    - name: DecompileFile
+      anchor: decompile-file
+      summary: Parse an SVG/XML file into an inspectable immutable Derender node.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools]
+      code: 'DecompileFile "shape.svg", id: "mark"'
+      see: /derender/#inspect
+      see_title: inspecting Derender nodes
+    - name: Defaults
+      anchor: defaults
+      summary: Fill only attributes that the element does not already have.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        avatar = circle fill: "gold"
+        avatar.Defaults r: 16, fill: "gray", stroke: "white"
+    - name: Derender
+      anchor: derender
+      summary: Convert inline SVG/XML or a selected id into formatted Sumi source.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools]
+      code: 'Derender ''<rect id="mark" width="4"/>'', id: "mark"'
+      see: /derender/
+      see_title: the Derender guide
+    - name: DerenderFile
+      anchor: derender-file
+      summary: Convert an SVG/XML file or selected id into formatted Sumi source.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools]
+      code: 'DerenderFile "shape.svg", id: "mark"'
+      see: /derender/
+      see_title: the Derender guide
+    - name: Disidentify
+      anchor: disidentify
+      summary: Move rendered `id` values to `-id` data while retaining their source identity. The leading `-` keeps the values in memory and out of SVG output.
+      provider: identify
+      context: document
+      themes: [quality, composition]
+      code: |
+        art = g id: "art" do
+          circle id: "dot", r: 2
+        end
+        art.Disidentify
+        art[:"-id"] # => "art"
+    - name: Document
+      anchor: document
+      summary: Define, validate, or look up a document profile without replacing a conflicting definition.
+      provider: toplevel
+      context: script
+      themes: [documents, script-tools]
+      code: |
+        Document :catalog_icon, attributes: {viewBox: "0 0 24 24"}
+        SVG :catalog_icon do
+          circle cx: 12, cy: 12, r: 10
+        end.Render
+    - name: Document!
+      anchor: document-bang
+      summary: Explicitly replace a named document profile.
+      provider: toplevel
+      context: script
+      themes: [documents, script-tools]
+      code: |
+        Document! :catalog_badge, attributes: {viewBox: "0 0 80 32"}
+        SVG :catalog_badge do
+          rect width: 80, height: 32, rx: 4
+        end.Render
+    - name: Draw
+      anchor: draw
+      summary: Draw one or more Geometry objects into the current SVG element.
+      provider: hatch
+      context: inkscape
+      themes: [drawing]
+      code: "Draw Sumi::Geometry::Line.([4, 4], [76, 4]), class: %w[guide trim]"
+      see: /geometry/#drawing
+      see_title: drawing geometry
+    - name: Duplicate
+      anchor: duplicate
+      summary: Copy an independent subtree and optionally translate or customize it. Copied `id` values move to `-id`; the leading `-` keeps them in memory and out of SVG output.
+      provider: duplicate
+      context: document
+      themes: [composition, layout]
+      code: |
+        source = circle id: "dot", r: 2
+        source.Duplicate dx: 8 do |node|
+          node[:id] = "dot-copy" if node[:"-id"]
+        end
+    - name: DuplicateX
+      anchor: duplicate-x
+      summary: Copy an element and translate the copy along the x axis.
+      provider: duplicate
+      context: document
+      themes: [composition, layout]
+      code: |
+        dot = circle r: 2
+        dot.DuplicateX 8
+    - name: DuplicateY
+      anchor: duplicate-y
+      summary: Copy an element and translate the copy along the y axis.
+      provider: duplicate
+      context: document
+      themes: [composition, layout]
+      code: |
+        dot = circle r: 2
+        dot.DuplicateY 8
+
+  E:
+    - name: Element
+      anchor: element
+      summary: Build an explicitly named XML element when a bare Ruby call is unsuitable.
+      provider: core
+      context: document
+      themes: [composition, round-trip]
+      code: 'Element "custom:mark", "hello", "custom:kind": "spark"'
+    - name: Evaluate
+      anchor: evaluate
+      summary: Import an inline SVG/XML node directly under an existing SVG element.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools, composition]
+      code: |
+        drawing = SVG :minimal
+        Evaluate '<circle id="mark" r="2"/>', drawing, id: "mark"
+    - name: EvaluateChildren
+      anchor: evaluate-children
+      summary: Import only the children of an inline SVG/XML node under an existing SVG element.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools, composition]
+      code: |
+        drawing = SVG :minimal
+        EvaluateChildren '<g id="marks"><circle r="2"/></g>', drawing, id: "marks"
+    - name: EvaluateChildrenFile
+      anchor: evaluate-children-file
+      summary: Import only a selected file node's children under an existing SVG element.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools, composition]
+      code: |
+        drawing = SVG :minimal
+        EvaluateChildrenFile "shape.svg", drawing, id: "group"
+    - name: EvaluateFile
+      anchor: evaluate-file
+      summary: Import a selected SVG/XML file node directly under an existing SVG element.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools, composition]
+      code: |
+        drawing = SVG :minimal
+        EvaluateFile "shape.svg", drawing, id: "mark"
+
+  F:
+    - name: Flip
+      anchor: flip
+      summary: Append a two-axis reflection to the element's SVG transform list.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        line = path d: "M 0 0 L 8 3"
+        line.Flip
+    - name: FlipX
+      anchor: flip-x
+      summary: Reflect an element horizontally with an SVG scale transform.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        line = path d: "M 0 0 L 8 3"
+        line.FlipX
+    - name: FlipY
+      anchor: flip-y
+      summary: Reflect an element vertically with an SVG scale transform.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        line = path d: "M 0 0 L 8 3"
+        line.FlipY
+    - name: Forward
+      anchor: forward
+      summary: Pass the current element as the first argument to another receiver.
+      provider: core
+      context: document
+      themes: [context, composition]
+      code: 'Forward proc { |node| node.Classify "forwarded" }, :call'
+
+  G:
+    - name: Grid
+      anchor: grid
+      summary: Fit a major/minor grid inside a Canvas, treating its margins as minimums.
+      provider: toplevel
+      context: script
+      themes: [layout, script-tools]
+      code: |
+        canvas = Canvas width: 80, height: 50, margins: 5
+        grid = Grid canvas, unit: 1, multiple: 10
+        SVG :inkscape, grid.canvas do
+          Draw grid.x.major.lines, class: %w[guide horizontal]
+          Draw grid.y.major.lines, class: %w[guide vertical]
+        end.Render
+      see: /layout/#grid
+      see_title: fitted grids
+    - name: Group
+      anchor: group
+      summary: Render a callable module inside a regular group with stable wrapper attributes.
+      provider: inkscape
+      context: inkscape
+      run: script
+      contract: callable
+      themes: [composition, editors]
+      code: |
+        mark = SVG.Module do
+          def call = path d: "M 0 8 L 5 13 L 16 0", fill: "none", stroke: "seagreen"
+        end
+        SVG :inkscape do
+          Group mark, attributes: {id: "approval-mark"}
+        end.Render
+
+  H:
+    - name: Hatch
+      anchor: hatch
+      summary: Sweep parallel Geometry lines through a closed shape and draw them.
+      provider: hatch
+      context: inkscape
+      themes: [drawing, layout]
+      code: |
+        no_print = Sumi::Geometry::Rect[48, 18, position: [6, 6]]
+        Hatch no_print, angle: 30, step: 3, class: %w[guide no-print]
+      see: /geometry/#sweeps
+      see_title: sweeps and hatching
+    - name: HLineBy
+      anchor: h-line-by
+      summary: Draw a relative horizontal path segment from a starting point.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'HLineBy x: 2, y: 4, length: 12, stroke: "black"'
+    - name: HLineTo
+      anchor: h-line-to
+      summary: Draw a horizontal path segment to an absolute x coordinate.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'HLineTo x1: 2, y1: 4, x2: 14, stroke: "black"'
+
+  I:
+    - name: Identifiers
+      anchor: identifiers
+      summary: Snapshot rendered ids and expose duplicate-id collisions.
+      provider: identify
+      context: document
+      themes: [quality, context]
+      code: |
+        art = g do
+          circle id: "dot", r: 2
+        end
+        art.Identifiers["dot"].Classify "indexed"
+    - name: Imprint
+      anchor: imprint
+      summary: Declare PDF page metadata and editable paint controls without changing the SVG.
+      provider: imprint
+      context: document
+      themes: [output]
+      code: |
+        g id: "outline" do
+          rect width: 10, height: 10, fill: "none", stroke: "black"
+        end
+        Imprint do
+          Page name: "Practice", tags: ["guide"]
+          Target "ink", selectors: ["#outline"]
+          Param "display", targets: ["ink"], property: "display",
+            schema: {type: "string", enum: %w[inline none]}
+          Param "opacity", targets: ["ink"], property: "stroke-opacity",
+            schema: {type: "number", minimum: 0, maximum: 1}
+        end
+      see: /output/#editable-pdf
+      see_title: PDF export with Imprint
+    - name: Include
+      anchor: include
+      summary: Import one selected SVG/XML node, optionally omitting unwanted attributes.
+      provider: include
+      context: document
+      themes: [composition, round-trip]
+      code: 'Include "shape.svg", "mark", omit: :id'
+      see: /derender/#evaluate
+      see_title: direct evaluation
+    - name: IncludeChildren
+      anchor: include-children
+      summary: Import only the children of a selected SVG/XML node.
+      provider: include
+      context: document
+      themes: [composition, round-trip]
+      code: 'IncludeChildren "shape.svg", "group"'
+      see: /derender/#evaluate
+      see_title: direct evaluation
+    - name: InkscapeTemplateInfo
+      anchor: inkscape-template-info
+      summary: Add Inkscape's reusable-template name, description, and author metadata.
+      provider: inkscape
+      context: inkscape
+      themes: [editors, documents]
+      code: 'InkscapeTemplateInfo name: "Badge", desc: "A tiny badge", author: "Sumi"'
+    - name: Is?
+      anchor: is-predicate
+      summary: Ask whether the current element has a particular SVG/XML name.
+      provider: core
+      context: document
+      themes: [context, quality]
+      code: |
+        dot = circle r: 2
+        dot.Is? :circle # => true
+
+  L:
+    - name: layer
+      anchor: layer
+      summary: Build a generic group, or an Inkscape layer when using the Inkscape profile.
+      provider: inkscape
+      context: document
+      themes: [composition, editors]
+      code: |
+        layer id: "ink" do
+          path d: "M 0 0 L 8 3"
+        end
+    - name: Layer
+      anchor: layer-callable
+      summary: Render a callable module inside an Inkscape layer.
+      provider: inkscape
+      context: inkscape
+      run: script
+      contract: callable
+      themes: [composition, editors]
+      code: |
+        labels = SVG.Module do
+          def call = text "DRAFT", x: 8, y: 16
+        end
+        SVG :inkscape do
+          Layer labels, attributes: {id: "annotations"}
+        end.Render
+    - name: layer!
+      anchor: layer-bang
+      summary: Build a generic group, or an Inkscape layer marked insensitive to editor interaction.
+      provider: inkscape
+      context: document
+      themes: [composition, editors]
+      code: |
+        layer! id: "locked" do
+          rect width: 8, height: 4
+        end
+    - name: Layer!
+      anchor: layer-callable-bang
+      summary: Render a callable module inside a locked Inkscape layer.
+      provider: inkscape
+      context: inkscape
+      run: script
+      contract: callable
+      themes: [composition, editors]
+      code: |
+        guides = SVG.Module do
+          def call = LineTo x1: 4, y1: 4, x2: 76, y2: 4, class: %w[guide trim]
+        end
+        SVG :inkscape do
+          Layer! guides, attributes: {id: "print-guides"}
+        end.Render
+    - name: License
+      anchor: license
+      summary: Add RDF work metadata with an optional license URL.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License title: "Badge", creator: "Sumi", license: "https://example.test/license"'
+    - name: License_CC0
+      anchor: license-cc0
+      summary: Mark a work with Creative Commons Zero metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC0 title: "Public badge", creator: "Sumi"'
+    - name: License_CC_BY
+      anchor: license-cc-by
+      summary: Add Creative Commons Attribution 4.0 metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC_BY title: "Badge", creator: "Sumi"'
+    - name: License_CC_BY_NC
+      anchor: license-cc-by-nc
+      summary: Add Creative Commons Attribution-NonCommercial 4.0 metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC_BY_NC title: "Badge", creator: "Sumi"'
+    - name: License_CC_BY_NC_ND
+      anchor: license-cc-by-nc-nd
+      summary: Add Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC_BY_NC_ND title: "Badge", creator: "Sumi"'
+    - name: License_CC_BY_NC_SA
+      anchor: license-cc-by-nc-sa
+      summary: Add Creative Commons Attribution-NonCommercial-ShareAlike 4.0 metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC_BY_NC_SA title: "Badge", creator: "Sumi"'
+    - name: License_CC_BY_ND
+      anchor: license-cc-by-nd
+      summary: Add Creative Commons Attribution-NoDerivatives 4.0 metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC_BY_ND title: "Badge", creator: "Sumi"'
+    - name: License_CC_BY_SA
+      anchor: license-cc-by-sa
+      summary: Add Creative Commons Attribution-ShareAlike 4.0 metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_CC_BY_SA title: "Badge", creator: "Sumi"'
+    - name: License_LAL
+      anchor: license-lal
+      summary: Add Free Art License metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'License_LAL title: "Badge", creator: "Sumi"'
+    - name: LineBy
+      anchor: line-by
+      summary: Draw a relative line from a screen-space angle and length.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'LineBy x: 2, y: 2, angle: 30, length: 12, stroke: "black"'
+    - name: LineTo
+      anchor: line-to
+      summary: Draw a line path between two absolute points.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'LineTo x1: 2, y1: 2, x2: 14, y2: 8, stroke: "black"'
+    - name: Lint
+      anchor: lint
+      summary: Reject structural problems such as duplicate rendered ids.
+      provider: lint
+      context: document
+      themes: [quality]
+      code: |
+        badge = g do
+          circle id: "outline", r: 2
+        end
+        badge.Lint
+    - name: Load
+      anchor: load
+      summary: Evaluate another `.sumi` file relative to the active script while preserving the load stack.
+      provider: toplevel
+      context: script
+      themes: [round-trip, script-tools]
+      code: |
+        Load "part"
+        SVG :minimal do
+          circle r: PART_RADIUS
+        end.Render
+      see: /usage/#load
+      see_title: script loading
+
+  M:
+    - name: Matrix
+      anchor: matrix
+      summary: Append an explicit six-value SVG transformation matrix.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        shape = rect width: 4, height: 2
+        shape.Matrix 1, 0.2, 0, 1, 6, 3
+    - name: Mixin
+      anchor: mixin
+      summary: Add a named or anonymous DSL extension to a document profile.
+      provider: toplevel
+      context: script
+      themes: [documents, script-tools, composition]
+      code: |
+        profile = Document attributes: {}
+        Mixin profile do
+          define_method(:Badge) { circle r: 4 }
+        end
+        SVG profile do
+          Badge()
+        end.Render
+    - name: Module
+      anchor: module
+      summary: Build an anonymous callable with public drawing steps and private or protected helpers.
+      provider: facade
+      context: facade
+      run: script
+      contract: callable
+      themes: [composition, round-trip]
+      code: |
+        label = SVG.Module do
+          def call(value) = draw value
+
+          private
+
+          def draw(value) = text value
+        end
+        SVG :minimal do
+          Call label, "Ready"
+        end.Render
+      see: /compose/#callable-modules
+      see_title: callable modules
+
+  N:
+    - name: NS?
+      anchor: ns-predicate
+      summary: Ask whether a namespace is declared on the element or an ancestor.
+      provider: validate
+      context: document
+      run: inkscape
+      themes: [quality, context, editors]
+      code: "self.NS? :inkscape # => true"
+
+  O:
+    - name: Orphan
+      anchor: orphan
+      summary: Detach an element and retain it as an independent subtree root.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        spare = circle r: 2
+        spare.Orphan
+        g { spare.Adopt self }
+    - name: Out
+      anchor: out
+      summary: Render a checked document to standard output.
+      provider: save
+      context: document
+      run: script
+      themes: [output, script-tools]
+      code: |
+        SVG :minimal do
+          circle r: 3
+        end.Out
+
+  P:
+    - name: Pages
+      anchor: pages
+      summary: Declare explicit Inkscape pages inside a namedview.
+      provider: inkscape
+      context: inkscape
+      themes: [layout, editors, documents]
+      code: |
+        front = {x: 0, y: 0, width: 100, height: 60, label: "front"}
+        Pages front
+    - name: PagesTabular
+      anchor: pages-tabular
+      summary: Generate a rectangular grid of Inkscape pages.
+      provider: inkscape
+      context: inkscape
+      themes: [layout, editors, documents]
+      code: "PagesTabular rows: 2, cols: 2, width: 100, height: 60, gap: 5"
+    - name: Paper
+      anchor: paper
+      summary: Register or verify an idempotent named paper profile.
+      provider: toplevel
+      context: script
+      themes: [documents, script-tools]
+      code: |
+        Paper 90, 50, :catalog_card
+        SVG :minimal, :catalog_card do
+          rect width: 90, height: 50
+        end.Render
+    - name: Paper!
+      anchor: paper-bang
+      summary: Explicitly replace a custom named paper profile.
+      provider: toplevel
+      context: script
+      themes: [documents, script-tools]
+      code: |
+        Paper! 90, 50, :catalog_card
+        SVG :minimal, :catalog_card do
+          rect width: 90, height: 50
+        end.Render
+    - name: PDF
+      anchor: pdf
+      summary: Render and export the document as a PDF through the optional native stack.
+      provider: export
+      context: document
+      run: script
+      themes: [output]
+      code: |
+        SVG width: 20, height: 20 do
+          circle cx: 10, cy: 10, r: 8
+        end.PDF "example.pdf"
+      see: /output/#export
+      see_title: export setup
+    - name: PNG
+      anchor: png
+      summary: Render and export the document as a PNG through the optional native stack.
+      provider: export
+      context: document
+      run: script
+      themes: [output]
+      code: |
+        SVG width: 20, height: 20 do
+          circle cx: 10, cy: 10, r: 8
+        end.PNG "example.png"
+      see: /output/#export
+      see_title: export setup
+    - name: Prepend
+      anchor: prepend
+      summary: Move existing elements to the beginning of a new parent's children.
+      provider: core
+      context: document
+      themes: [composition]
+      code: |
+        card = g { text "Boarding pass", x: 12, y: 24 }
+        background = rect width: 120, height: 40, rx: 4, fill: "ivory"
+        card.Prepend background
+    - name: PreRender
+      anchor: pre-render
+      summary: Run selected validation and lint checks explicitly before rendering.
+      provider: document::base
+      context: document
+      run: script
+      themes: [documents, quality, output]
+      code: |
+        drawing = SVG :minimal do
+          rect width: 4, height: 2
+        end
+        drawing.PreRender validate: true, lint: true
+        drawing.Render
+
+  R:
+    - name: RDF
+      anchor: rdf
+      summary: Build an RDF metadata container inside an Inkscape document.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'RDF { Element :"cc:Work", "rdf:about": "" }'
+    - name: RDFWork
+      anchor: rdf-work
+      summary: Describe a work with common Dublin Core and Creative Commons metadata.
+      provider: RDF
+      context: inkscape
+      themes: [editors]
+      code: 'RDFWork title: "Badge", creator: "Sumi"'
+    - name: Render
+      anchor: render
+      summary: Serialize a document, element, or subtree as SVG/XML without running the document checks.
+      provider: render
+      context: document
+      run: script
+      themes: [output, quality]
+      code: |
+        drawing = SVG :minimal do
+          circle r: 3
+        end
+        drawing.Render
+    - name: RenderChildren
+      anchor: render-children
+      summary: Serialize only an element's children, leaving out the element itself.
+      provider: render
+      context: document
+      run: script
+      themes: [output, composition]
+      code: |
+        drawing = SVG :minimal do
+          circle r: 2
+          rect width: 3, height: 2
+        end
+        drawing.RenderChildren
+    - name: Root
+      anchor: root
+      summary: Return the topmost element of the current tree, including a detached subtree.
+      provider: core
+      context: document
+      themes: [context]
+      code: |
+        dot = circle r: 2
+        dot.Root.equal? self # => true
+    - name: Root?
+      anchor: root-predicate
+      summary: Report whether the element is the document root.
+      provider: core
+      context: document
+      themes: [context]
+      code: |
+        dot = circle r: 2
+        self.Root? # => true
+        dot.Root?  # => false
+    - name: Rotate
+      anchor: rotate
+      summary: Append an SVG rotation, optionally around an explicit center.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        shape = rect width: 8, height: 3
+        shape.Rotate 25, 4, 1.5
+    - name: RotateLeft
+      anchor: rotate-left
+      summary: Rotate an element left by a quarter turn.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        line = path d: "M 0 0 L 8 3"
+        line.RotateLeft
+    - name: RotateRight
+      anchor: rotate-right
+      summary: Rotate an element right by a quarter turn.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        line = path d: "M 0 0 L 8 3"
+        line.RotateRight
+
+    - name: Ruler
+      anchor: ruler
+      summary: Fit major and minor intervals into a span without drawing SVG elements.
+      provider: toplevel
+      context: script
+      themes: [layout, script-tools]
+      code: |
+        ruler = Ruler brut: 180, unit: 1, multiple: 10
+        SVG do
+          ruler.ds.each { |x| line x1: x, y1: 0, x2: x, y2: 6 }
+        end.Render
+      see: /layout/#rulers
+      see_title: Rulers
+
+  S:
+    - name: Save
+      anchor: save
+      summary: Render a checked document to an SVG file.
+      provider: save
+      context: document
+      run: script
+      themes: [output]
+      code: |
+        SVG :minimal do
+          circle r: 3
+        end.Save "example.svg"
+    - name: Scale
+      anchor: scale
+      summary: Append a one- or two-axis SVG scale transform.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        dot = circle r: 3
+        dot.Scale 1.5, 0.75
+    - name: Skew
+      anchor: skew
+      summary: Append a combined horizontal and vertical SVG skew matrix transform.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        shape = rect width: 8, height: 3
+        shape.Skew 12, -4
+    - name: SkewX
+      anchor: skew-x
+      summary: Append a horizontal SVG skew transform.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        shape = rect width: 8, height: 3
+        shape.SkewX 12
+    - name: SkewY
+      anchor: skew-y
+      summary: Append a vertical SVG skew transform.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        shape = rect width: 8, height: 3
+        shape.SkewY 12
+    - name: square
+      anchor: square
+      summary: Draw a square through the familiar SVG rect vocabulary.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: "square x: 2, y: 2, length: 8, rx: 1"
+    - name: Stay
+      anchor: stay
+      summary: Stop a traversal immediately and return a selected value.
+      provider: core
+      context: document
+      themes: [context]
+      code: |
+        g id: "target" do
+          circle r: 2
+        end
+        found = Traverse { |node| Stay node if node[:id] == "target" }
+        found.Classify "selected"
+    - name: sumi
+      anchor: rake-sumi
+      summary: Run a `.sumi` script directly inside a Rake task with positional and keyword arguments.
+      provider: rake helper
+      context: rake
+      themes: [script-tools, round-trip]
+      code: 'sumi "drawing", "front", theme: :dark'
+      see: /usage/#rake
+      see_title: Rake integration
+    - name: SVG
+      anchor: svg
+      summary: Create an SVG document from a profile, canvas, and drawing block.
+      provider: toplevel
+      context: script
+      themes: [documents, script-tools]
+      code: |
+        SVG :minimal do
+          circle r: 4
+        end.Render
+      see: /documents/
+      see_title: document construction
+    - name: Symbol
+      anchor: symbol
+      summary: Build a titled SVG symbol with an id derived from its human-readable name.
+      provider: wrappers
+      context: document
+      themes: [composition]
+      code: |
+        Symbol "status dot" do
+          circle r: 2
+        end
+    - name: symbol!
+      anchor: symbol-bang
+      summary: Define a hidden symbol group inside defs on Inkscape, or a plain SVG symbol element in other profiles.
+      provider: inkscape
+      context: document
+      themes: [composition, editors]
+      code: |
+        symbol! id: "hidden" do
+          circle r: 2
+        end
+    - name: Symbols
+      anchor: symbols
+      summary: Collect symbols declared by a callable module into a defs element.
+      provider: symbols
+      context: inkscape
+      contract: callable
+      themes: [composition, round-trip]
+      code: |
+        icons = SVG.Module do
+          def dot = circle r: 2
+          def tick = path d: "M 0 2 L 2 4 L 6 0"
+        end
+        Symbols icons
+
+  T:
+    - name: Tile
+      anchor: tile
+      summary: Define one template and place references across a two-dimensional grid.
+      provider: tile
+      context: document
+      themes: [layout]
+      code: |
+        Tile "seat-map", nx: 4, ny: 3, dx: 8, dy: 8 do
+          rect width: 5, height: 5, rx: 1
+        end
+    - name: TileX
+      anchor: tile-x
+      summary: Define one template and place references at a fixed horizontal interval.
+      provider: tile
+      context: document
+      themes: [layout]
+      code: |
+        TileX "ticket-holes", n: 8, d: 6 do
+          circle r: 1, fill: "white"
+        end
+    - name: TileY
+      anchor: tile-y
+      summary: Define one template and place references at a fixed vertical interval.
+      provider: tile
+      context: document
+      themes: [layout]
+      code: |
+        TileY "timeline", n: 5, d: 10 do
+          circle r: 2, fill: "seagreen"
+        end
+    - name: Translate
+      anchor: translate
+      summary: Append a two-axis SVG translation.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        dot = circle r: 2
+        dot.Translate 8, 4
+    - name: TranslateX
+      anchor: translate-x
+      summary: Append a horizontal SVG translation.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        dot = circle r: 2
+        dot.TranslateX 8
+    - name: TranslateY
+      anchor: translate-y
+      summary: Append a vertical SVG translation.
+      provider: transform
+      context: document
+      themes: [transforms]
+      code: |
+        dot = circle r: 2
+        dot.TranslateY 8
+    - name: Traverse
+      anchor: traverse
+      summary: Walk an element and its descendants in document order.
+      provider: core
+      context: document
+      themes: [context, quality]
+      code: |
+        g do
+          circle r: 2
+          rect width: 3, height: 2
+        end
+        Traverse { |node| node.Classify "visited" }
+    - name: TraverseUp
+      anchor: traverse-up
+      summary: Walk from an element toward the root through its ancestors.
+      provider: core
+      context: document
+      themes: [context]
+      code: |
+        g do
+          dot = circle r: 2
+          dot.TraverseUp { |node| node[:"data-seen"] = true }
+        end
+
+  V:
+    - name: Validate
+      anchor: validate
+      summary: Check SVG element, attribute, namespace, and content rules immediately.
+      provider: validate
+      context: document
+      themes: [quality]
+      code: |
+        badge = circle r: 3, fill: "tomato"
+        badge.Validate
+    - name: VLineBy
+      anchor: v-line-by
+      summary: Draw a relative vertical path segment from a starting point.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'VLineBy x: 4, y: 2, length: 12, stroke: "black"'
+    - name: VLineTo
+      anchor: v-line-to
+      summary: Draw a vertical path segment to an absolute y coordinate.
+      provider: wrappers
+      context: document
+      themes: [drawing]
+      code: 'VLineTo x1: 4, y1: 2, y2: 14, stroke: "black"'
+
+  W:
+    - name: With
+      anchor: with
+      summary: Run a block in the element's parent context while returning the original element.
+      provider: core
+      context: document
+      themes: [composition, context]
+      code: |
+        g do
+          marker = circle r: 2
+          marker.With "note" do |label|
+            text label, x: 6, y: 2
+          end
+        end
+    - name: Within
+      anchor: within
+      summary: Evaluate a block in another element's DSL context while retaining the caller.
+      provider: core
+      context: document
+      themes: [composition, context]
+      code: |
+        target = g id: "target"
+        dot = circle r: 2
+        dot.Within receiver: target do
+          rect width: 4, height: 2
+        end
+    - name: Write
+      anchor: write
+      summary: Render a checked document to an explicit destination path without Save's default path or backup helpers.
+      provider: save
+      context: document
+      run: script
+      themes: [output]
+      code: |
+        SVG :minimal do
+          circle r: 3
+        end.Write "example.svg"

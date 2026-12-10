@@ -1,0 +1,33 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+cx, cy, radius = 75, 75, 70
+
+SVG width: "150mm", height: "85mm", viewBox: "0 0 150 85" do
+  ruler = Ruler brut: 180, unit: 1, multiple: 10
+
+  g fill: "none", stroke: "white", "stroke-width": 0.2 do
+    ArcTo x1: cx - radius, y1: cy, x2: cx + radius, y2: cy,
+          rx: radius, ry: radius, sweep: true
+    HLineBy x: cx - radius, y: cy, length: 2 * radius
+
+    [
+      [ruler.ms - ruler.ds - ruler.hs, 2],
+      [ruler.hs, 4],
+      [ruler.ds, 6]
+    ].each do |degrees, length|
+      degrees.each { |degree| HLineBy(x: cx - radius, y: cy, length:).Rotate degree, cx, cy }
+    end
+
+    HLineBy x: cx - 2, y: cy, length: 4
+    VLineBy x: cx, y: cy - 2, length: 4
+  end
+
+  g fill: "white", "font-family": "monospace", "font-size": "2.5pt", "text-anchor": "middle" do
+    ruler.ds[1...-1].each do |degree|
+      g do
+        text(degree.to_i.to_s, x: 18, y: cy, dy: 1).Rotate(-degree, 18, cy)
+      end.Rotate degree, cx, cy
+    end
+  end
+end.Save

@@ -1,0 +1,92 @@
+inherit_mode:
+  merge:
+    - Include
+    - Exclude
+
+AllCops:
+  Include:
+    - "**/*.sumi"
+
+Sumi:
+  Enabled: true
+  Include:
+    - "**/*.sumi"
+
+Sumi/BlockDelimiters:
+  Description: "Use braces for one-line blocks and do/end for multiline blocks in Sumi DSL source."
+  EnforcedStyle: line_count_based
+  SupportedStyles:
+    - line_count_based
+    - semantic
+    - braces_for_chaining
+    - always_braces
+  ProceduralMethods:
+    - benchmark
+    - bm
+    - bmbm
+    - create
+    - each_with_object
+    - measure
+    - new
+    - realtime
+    - tap
+    - with_object
+  FunctionalMethods:
+    - let
+    - let!
+    - subject
+    - watch
+  AllowedMethods:
+    - lambda
+    - proc
+    - it
+  AllowedPatterns: []
+  AllowBracesOnProceduralOneLiners: false
+  BracesRequiredMethods: []
+  VersionAdded: "1.0.0"
+
+Sumi/Parentheses:
+  Description: "Omit optional parentheses from bare DSL calls and capitalized Sumi operations."
+  EnforcedStyle: omit_parentheses
+  SupportedStyles:
+    - require_parentheses
+    - omit_parentheses
+  IgnoreMacros: true
+  AllowedMethods:
+    - Array
+    - Complex
+    - Float
+    - Hash
+    - Integer
+    - Pathname
+    - Rational
+    - String
+  AllowedPatterns: []
+  IncludedMacros: []
+  IncludedMacroPatterns: []
+  AllowParenthesesInMultilineCall: true
+  AllowParenthesesInChaining: true
+  AllowParenthesesInCamelCaseMethod: false
+  AllowParenthesesInStringInterpolation: true
+  VersionAdded: "1.0.0"
+
+Sumi/StringLiterals:
+  Description: "Use double-quoted strings in Sumi DSL source."
+  EnforcedStyle: double_quotes
+  SupportedStyles:
+    - single_quotes
+    - double_quotes
+  ConsistentQuotesInMultiline: false
+  VersionAdded: "1.0.0"
+
+Style/BlockDelimiters:
+  Exclude:
+    - "**/*.sumi"
+
+Style/MethodCallWithArgsParentheses:
+  Exclude:
+    - "**/*.sumi"
+
+Style/StringLiterals:
+  Exclude:
+    - "**/*.sumi"

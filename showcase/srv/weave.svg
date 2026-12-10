@@ -1,0 +1,13 @@
+<?xml version="1.0" standalone="no"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120">
+  <defs>
+    <pattern id="stripes" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45 60 60)">
+      <rect x="2" width="4" height="8" fill="purple"/>
+    </pattern>
+    <clipPath id="disc">
+      <circle cx="60" cy="60" r="48"/>
+    </clipPath>
+  </defs>
+  <rect width="120" height="120" fill="url(#stripes)" clip-path="url(#disc)"/>
+  <circle cx="22" cy="22" r="22" fill="purple" stroke="white" stroke-width="6" transform="translate(38 38)"/>
+</svg>

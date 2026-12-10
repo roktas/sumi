@@ -2,15 +2,34 @@
 
 require_relative "../test_helper"
 
-module Sevgi
+module Sumi
   module Sundries
     class GridTest < Minitest::Test
-      def test_grid_construction
+      def test_grid_rejects_non_ruler_axes
+        error = assert_raises(ArgumentError) do
+          Grid.new(x: Object.new, y: Ruler.new(unit: 1, multiple: 1, brut: 1))
+        end
+
+        assert_equal("Arguments must be Ruler objects", error.message)
+      end
+
+      def test_grid_rejects_invalid_source_canvas
+        x = Ruler.new(unit: 10, multiple: 1, brut: 100)
+        y = Ruler.new(unit: 10, multiple: 1, brut: 80)
+
+        [Object.new, Graphics::Canvas.call(width: 101, height: 80)].each do |canvas|
+          error = assert_raises(ArgumentError) { Grid.new(x:, y:, canvas:) }
+
+          assert_equal("Grid canvas must match the ruler spans", error.message)
+        end
+      end
+
+      def test_grid_builds_axes_from_rulers
         [
           # Ordinary construction
           Grid.new(
-            x: rx = Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-            y: ry = Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+            x: rx = Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+            y: ry = Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
           ),
           # Alternative construction
           Grid[rx, ry]
@@ -44,10 +63,116 @@ module Sevgi
         end
       end
 
-      def test_grid_x_major
+      def test_grid_canvas_matches_brut_size_and_margins
         grid = Grid.new(
-          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
+        )
+        canvas = grid.canvas
+
+        [
+          210.0,
+          canvas.width,
+          297.0,
+          canvas.height,
+          :mm,
+          canvas.unit,
+          28.5,
+          canvas.top,
+          15.0,
+          canvas.right,
+          28.5,
+          canvas.bottom,
+          15.0,
+          canvas.left,
+          180.0,
+          canvas.inner.width,
+          240.0,
+          canvas.inner.height,
+          {width: "210.0mm", height: "297.0mm"},
+          canvas.viewport,
+          "-15 -28.5 210 297",
+          canvas.viewbox
+        ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+      end
+
+      def test_grid_canvas_preserves_axis_margin_difference
+        grid = Grid.new(
+          x: Ruler.new(unit: 10, multiple: 1, brut: 100, margins: [5, 30]),
+          y: Ruler.new(unit: 10, multiple: 1, brut: 100, margins: [10, 20])
+        )
+
+        assert_equal([10.0, 32.5, 20.0, 7.5], grid.canvas.margin.to_a)
+        assert_equal("-7.5 -10 100 100", grid.canvas.viewbox)
+        assert_equal(60.0, grid.width)
+        assert_equal(70.0, grid.height)
+      end
+
+      def test_grid_canvas_preserves_source_identity
+        source = Graphics::Canvas.call(width: 100, height: 80, unit: :px, name: :icon, margins: [3, 7, 11, 13])
+        grid = Grid.new(
+          x: Ruler.new(unit: 10, multiple: 1, brut: source.width, margins: [source.left, source.right]),
+          y: Ruler.new(unit: 10, multiple: 1, brut: source.height, margins: [source.top, source.bottom]),
+          canvas: source
+        )
+
+        assert_equal([100.0, 80.0, :px, :icon], grid.canvas.size.deconstruct)
+        assert_equal([6.0, 7.0, 14.0, 13.0], grid.canvas.margin.to_a)
+      end
+
+      def test_grid_axes_memoize_base_lines
+        grid = Grid.new(
+          x: Ruler.new(unit: 2, multiple: 2, brut: 8),
+          y: Ruler.new(unit: 1, multiple: 2, brut: 6)
+        )
+
+        assert_same(grid.x.line, grid.x.line)
+        assert_same(grid.y.line, grid.y.line)
+      end
+
+      def test_grid_queries_apply_current_precision
+        grid = Grid.new(
+          x: Ruler.new(unit: 0.123456, multiple: 10, brut: 5),
+          y: Ruler.new(unit: 0.123456, multiple: 10, brut: 5)
+        )
+        query = grid.x.major
+        before = query.xys
+
+        assert_same(query.lines, query.lines)
+
+        F.with_precision(2) { assert_equal([4.94, 0.0], query.points.first.last.deconstruct) }
+        F.with_precision(5) do
+          expected = [4.93824, 0.0]
+          assert_equal(expected, query.points.first.last.deconstruct)
+          assert_equal(expected, query.xys.first.last)
+        end
+
+        assert_equal(before, query.xys)
+        assert_equal(before, query.points.map { it.map(&:deconstruct) })
+      end
+
+      def test_grid_query_collections_are_immutable
+        grid = Grid.new(
+          x: Ruler.new(unit: 2, multiple: 2, brut: 8),
+          y: Ruler.new(unit: 1, multiple: 2, brut: 6)
+        )
+        query = grid.x.major
+
+        assert_predicate(query.lines, :frozen?)
+        assert_raises(FrozenError) { query.lines.clear }
+
+        [query.points, query.xys].each do |collection|
+          assert_predicate(collection, :frozen?)
+          assert_predicate(collection.first, :frozen?)
+          assert_raises(FrozenError) { collection.clear }
+          assert_raises(FrozenError) { collection.first.clear }
+        end
+      end
+
+      def test_grid_x_major_returns_horizontal_lines
+        grid = Grid.new(
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
         )
 
         grid.x.major.lines.each { assert(it.is_a?(Geometry::Line)) }
@@ -68,10 +193,10 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_grid_x_halve
+      def test_grid_x_halve_returns_horizontal_midlines
         grid = Grid.new(
-          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
         )
 
         grid.x.halve.lines.each { assert(it.is_a?(Geometry::Line)) }
@@ -91,10 +216,10 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_grid_x_minor
+      def test_grid_x_minor_returns_horizontal_minor_lines
         grid = Grid.new(
-          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
         )
 
         grid.x.minor.lines.each { assert(it.is_a?(Geometry::Line)) }
@@ -147,10 +272,10 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_grid_y_major
+      def test_grid_y_major_returns_vertical_lines
         grid = Grid.new(
-          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
         )
 
         grid.y.major.lines.each { assert(it.is_a?(Geometry::Line)) }
@@ -169,10 +294,10 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_grid_y_halve
+      def test_grid_y_halve_returns_vertical_midlines
         grid = Grid.new(
-          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
         )
 
         grid.y.halve.lines.each { assert(it.is_a?(Geometry::Line)) }
@@ -190,10 +315,10 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_grid_y_minor
+      def test_grid_y_minor_returns_vertical_minor_lines
         grid = Grid.new(
-          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margin: 15),
-          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margin: 15)
+          x: Ruler.new(unit: 6, multiple: 5, brut: 210, margins: [15]),
+          y: Ruler.new(unit: 6, multiple: 5, brut: 297, margins: [15])
         )
 
         grid.y.minor.lines.each { assert(it.is_a?(Geometry::Line)) }
@@ -236,7 +361,7 @@ module Sevgi
         ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
       end
 
-      def test_grid_tiled
+      def test_grid_exposes_rows_cols_cells_and_box
         gr = Grid.new(
           x: Ruler.new(unit: 2, multiple: 2, brut: 8),
           y: Ruler.new(unit: 1, multiple: 2, brut: 6)
@@ -250,9 +375,9 @@ module Sevgi
           2,
           gr.cols.size,
           8.0,
-          F.approx(gr.box.width),
+          gr.box.width,
           6.0,
-          F.approx(gr.box.height),
+          gr.box.height,
           Geometry::Rect[4, 2],
           gr.cell,
           Geometry::Rect[4, 2, position: [4, 2]],
@@ -281,10 +406,10 @@ module Sevgi
             Geometry::Rect[4, 2, position: [4, 0]]
           ],
           gr.row
-        ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        ].each_slice(2) { |expected, actual| assert_geometry_equal(expected, actual) }
       end
 
-      def test_grid_boxes
+      def test_grid_returns_row_and_column_boxes
         gr = Grid.new(
           x: Ruler.new(unit: 2, multiple: 2, brut: 8),
           y: Ruler.new(unit: 1, multiple: 2, brut: 6)
@@ -299,7 +424,7 @@ module Sevgi
           gr.rowbox(1),
           Geometry::Rect[8, 2, position: Geometry::Origin],
           gr.rowbox
-        ].each_slice(2) { |expected, actual| assert_equal(expected, actual) }
+        ].each_slice(2) { |expected, actual| assert_geometry_equal(expected, actual) }
       end
     end
   end

@@ -1,0 +1,98 @@
+/*
+ * -----------------------------------------------------------------------------
+ * Tablet and mobile final overrides
+ * -----------------------------------------------------------------------------
+ */
+
+@media screen and (64rem < width <= 80rem) and (any-pointer: coarse) {
+  body:has(.home-content) {
+    --wt-home-inset: 2.5rem;
+  }
+  body:has(.home-content) header nav,
+  main:has(> .home-content) > .toc {
+    display: none;
+  }
+  body:has(.home-content) :is(.mobile-menu-toggle, .mobile-theme-toggle) {
+    display: flex;
+  }
+  .hero {
+    padding-block: 2rem 2.5rem;
+    row-gap: 2rem;
+  }
+  .hero-header .welcome {
+    padding-block-end: 0.5rem;
+  }
+  .hero-header .welcome,
+  .hero .hero-image {
+    animation: none;
+  }
+  .hero-features {
+    row-gap: 1.5rem;
+  }
+  .feature-item h2 {
+    margin-block-start: 0;
+  }
+}
+
+@media screen and (max-width: 64rem) {
+  :root {
+    --wt-header-height: 50px;
+    --wt-main-padding-top: 20px;
+  }
+  body {
+    font-size: 16px;
+  }
+
+  header {
+    padding: 0 20px;
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+
+  header nav {
+    display: none;
+  }
+
+  .mobile-menu-toggle {
+    display: flex;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .logo-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-inline-size: 44px;
+    min-block-size: 44px;
+  }
+
+  .logo-link svg {
+    inline-size: auto;
+    block-size: 32px;
+  }
+
+  .mobile-theme-toggle {
+    display: flex;
+    margin-left: 1.5rem;
+  }
+
+  main {
+    padding: var(--wt-main-padding-top);
+    flex-direction: column;
+    gap: 1.5rem;
+  }
+  .content {
+    padding: 1rem 16px;
+  }
+
+  h1,
+  .heading-text {
+    font-size: 1.5rem;
+  }
+  h2 {
+    font-size: 1.25rem;
+  }
+  .toc {
+    display: none;
+  }
+}

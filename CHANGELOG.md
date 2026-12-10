@@ -1,31 +1,27 @@
 # Changelog
 
-This project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and follows
+This project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.html) and
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 1.0.0 - 2026-12-10
 
-## 0.42.0 - 2026-07-04
+First official Sumi release.
 
-### Fixed
+### Added
 
-- Removed parent-directory license paths from gem packages so published gems install cleanly.
-
-## 0.73.1 - 2026-07-04
-
-### Fixed
-
-- Corrected the SVG standard `seashell` color value.
-- Deferred `sevgi-sundries` export loading in graphics so optional native export dependencies are only loaded when
-  `PDF` or `PNG` export is used.
-- Removed a shadowed block parameter in graphics dispatch.
-- Fixed component lint task execution from the repository root.
+- A Ruby DSL for creating SVG drawings with reusable components, geometry, grids, and rulers.
+- The `sumi` command runs drawing scripts. The `imus` command converts SVG to Ruby source or normalizes SVG.
+- PNG and PDF export. Toji applies editable colors and page metadata to PDFs.
+- A RuboCop plugin, a packaged skill with an offline DSL catalog, and `llms.txt` documentation.
 
 ### Changed
 
-- Updated the development Ruby version to 4.0.5 and refreshed the bundle.
-- Adopted rubyfmt-driven formatting and updated RuboCop configuration.
+- Sumi requires Ruby 4.0 or later.
 
-## 0.73.0 - 2026-05-01
+### Fixed
 
-Initial release.
+- The Pacman code on the homepage keeps its indentation in older Safari versions.
+
+## 0.42.0 - 2026-12-02
+
+Initial snapshot of Sevgi 0.42.0.

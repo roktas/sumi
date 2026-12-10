@@ -1,0 +1,3 @@
+{% component diagram(name) %} {% set diagram = load_data(path="data/diagrams/" ~ name ~ ".svg") %}
+<div class="diagram" role="group" aria-labelledby="chart-title-mermaid-{{ name }}" tabindex="0">{{ diagram | safe }}</div>
+{% endcomponent diagram %}

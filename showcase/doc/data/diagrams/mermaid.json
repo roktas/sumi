@@ -1,0 +1,13 @@
+{
+  "flowchart": {
+    "useMaxWidth": true,
+    "wrappingWidth": 144,
+    "minNodeWidth": 144
+  },
+  "htmlLabels": false,
+  "securityLevel": "strict",
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "\"Public Sans\", sans-serif"
+  }
+}

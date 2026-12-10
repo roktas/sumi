@@ -1,0 +1,426 @@
+/*
+ * -----------------------------------------------------------------------------
+ * Main Content Area
+ * -----------------------------------------------------------------------------
+ */
+
+main {
+  display: flex;
+  flex-grow: 1;
+  background-color: var(--wt-color-bg);
+  padding: var(--wt-main-padding-top) 80px;
+  gap: 2.5rem;
+  justify-content: center;
+}
+.content {
+  display: block;
+  width: 100%;
+  max-width: 1180px;
+  min-width: 0;
+  overflow-x: auto;
+  padding: 1.5rem 30px;
+  background-color: var(--wt-color-bg-elevated);
+  border-radius: 12px;
+  border: 1px solid var(--wt-color-border-subtle);
+  box-shadow: 0 1px 3px var(--wt-shadow-soft);
+}
+.content.home-content {
+  container-type: inline-size;
+  overflow-x: visible;
+  padding-block-start: 0.75rem;
+  padding-inline: 0;
+  background-color: transparent;
+  border: 0;
+  box-shadow: none;
+}
+body:has(.home-content) {
+  --wt-home-inset: 1.25rem;
+  --wt-home-columns: minmax(0, 73.75rem);
+}
+@media screen and (width > 80rem),
+  screen and (width > 64rem) and (not (any-pointer: coarse)) {
+  body:has(.home-content) {
+    --wt-toc-width: clamp(10.5rem, 17vi, 15.5rem);
+    --wt-home-gap: clamp(1.25rem, 2.25vi, 3rem);
+    --wt-home-columns:
+      minmax(0, 1fr)
+      min(73.75rem, 100% - 2 * (var(--wt-toc-width) + var(--wt-home-gap)))
+      minmax(0, 1fr);
+  }
+  .hero-header,
+  .hero-features,
+  .content.home-content {
+    grid-column: 2;
+  }
+  main:has(> .home-content) > .toc {
+    grid-column: 1;
+    justify-self: end;
+    margin-inline-end: var(--wt-home-gap);
+  }
+}
+.hero,
+main:has(> .home-content) {
+  display: grid;
+  grid-template-columns: var(--wt-home-columns);
+  column-gap: 0;
+  justify-content: center;
+  padding-inline: var(--wt-home-inset);
+}
+.home-content > p {
+  font-size: 1.025rem;
+  line-height: 1.7;
+}
+.hero-header,
+.showcase-flow {
+  column-gap: 1.5rem;
+}
+.showcase-flow {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(360px, 1fr));
+  align-items: start;
+  row-gap: 2rem;
+  margin-top: 1.5rem;
+}
+@container (width < 46.5rem) {
+  .home-content .showcase-flow {
+    grid-template-columns: 1fr;
+  }
+}
+.showcase-flow > .tabs {
+  align-self: start;
+  min-inline-size: 0;
+  block-size: var(--wt-showcase-card-height);
+  margin: 0;
+  border-radius: 0.3rem;
+}
+.showcase-flow .tabs .panel {
+  flex: 1 1 auto;
+  min-block-size: 0;
+  overflow: auto;
+}
+.showcase-flow .tabs .panel.svg-panel {
+  padding: 0;
+}
+.showcase-flow .tabs .svg-output {
+  block-size: var(--tabs-preview-size);
+}
+.content p {
+  margin-top: 0;
+  margin-bottom: 0.75rem;
+}
+.content p:empty {
+  display: none;
+}
+.heading-text sup:has([role="doc-noteref"]) {
+  font-size: 0.5em;
+  font-weight: 400;
+  margin-left: 0.15em;
+}
+.content .footnote-definition {
+  display: flex;
+  align-items: baseline;
+  gap: 0.45rem;
+  margin-top: 2.25rem;
+  font-size: 0.85rem;
+  color: var(--wt-color-text-soft);
+}
+.content .footnote-definition + .footnote-definition {
+  margin-top: 0.65rem;
+}
+.content .footnote-definition-label {
+  flex: 0 0 auto;
+  color: var(--wt-color-text-soft);
+  font-size: 0.7rem;
+  line-height: 1;
+}
+.content .footnote-definition p {
+  margin: 0;
+  line-height: 1.5;
+}
+.content .footnote-definition a {
+  color: var(--wt-color-text-muted);
+}
+/* Tighten spacing between paragraphs and code blocks */
+.content p + pre,
+.content pre + p,
+.content p + .code-block,
+.content .code-block + p {
+  margin-top: 0.5rem;
+}
+.content a {
+  color: var(--wt-color-link);
+  transition: color 150ms;
+}
+.content a.button {
+  color: var(--wt-color-on-accent);
+}
+.content a.button-secondary {
+  color: var(--wt-color-text);
+}
+@media (hover: hover) and (pointer: fine) {
+  .content a:not(.button):not(.tabs-title-link):hover {
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+  }
+  .content a.button:hover {
+    text-decoration: none;
+  }
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Inline Code
+ * -----------------------------------------------------------------------------
+ */
+
+.content code {
+  background-color: var(--wt-color-code-bg);
+  border-radius: 0.2rem;
+  padding: 0.05rem 0.25rem;
+  color: var(--wt-color-text);
+  font-size: 0.92rem;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Code Blocks - Distinctive card style with left accent
+ * -----------------------------------------------------------------------------
+ */
+
+.giallo-l {
+  display: inline-block;
+  min-height: 1lh;
+  vertical-align: top;
+  width: 100%;
+}
+.giallo-l:last-child:empty {
+  display: none;
+}
+.code-block {
+  position: relative;
+  margin: 1.25rem 0;
+}
+.code-block > pre {
+  margin: 0;
+}
+.content pre {
+  position: relative;
+  background-color: var(--wt-color-code-bg);
+  border: 1px solid var(--wt-color-code-border);
+  border-left: 3px solid var(--wt-color-accent);
+  border-radius: 0 0.5rem 0.5rem 0;
+  padding: 0.875rem 1rem;
+  overflow-x: auto;
+  margin: 1.25rem 0;
+  box-shadow:
+    0 2px 8px var(--wt-shadow-soft),
+    0 1px 2px var(--wt-shadow-medium);
+  transition: box-shadow 50ms;
+}
+@media (hover: hover) and (pointer: fine) {
+  .content pre:hover {
+    box-shadow:
+      0 0 0 1px var(--wt-color-accent-soft),
+      0 4px 16px var(--wt-shadow-accent),
+      0 2px 8px var(--wt-shadow-medium);
+  }
+}
+.content pre code {
+  background-color: transparent;
+  padding: 0;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: inherit;
+  overflow-wrap: normal;
+}
+/* Ensure Giallo syntax tokens meet WCAG AA contrast on --wt-color-code-bg */
+.giallo .z-l-3 {
+  color: #17692c;
+}
+.giallo .z-l-5 {
+  color: #57606a;
+}
+.giallo .z-l-9 {
+  color: #a64300;
+}
+.giallo .z-d-3 {
+  color: #8b949e;
+}
+.code-copy-btn {
+  position: absolute;
+  inset-block-start: 0.5rem;
+  inset-inline-end: 0.5rem;
+  z-index: 1;
+  padding: 0.4rem;
+  background: var(--wt-color-bg-soft);
+  border: 1px solid var(--wt-color-border-subtle);
+  border-radius: 0.25rem;
+  cursor: pointer;
+  color: var(--wt-color-text-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 150ms,
+    background 150ms,
+    color 150ms;
+  line-height: 0;
+}
+.code-copy-btn::after {
+  content: "";
+  position: absolute;
+  inset: min(0px, (100% - 44px) / 2);
+}
+.code-copy-btn:active {
+  background: var(--wt-color-accent-soft);
+  color: var(--wt-color-accent);
+}
+@media (hover: hover) and (pointer: fine) {
+  .code-copy-btn:hover {
+    background: var(--wt-color-bg);
+    color: var(--wt-color-text);
+  }
+  .code-block:hover .code-copy-btn,
+  .content pre:hover .code-copy-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+@media (hover: none), (pointer: coarse) {
+  .code-copy-btn {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+.code-copy-btn.copied {
+  color: var(--wt-color-accent);
+  opacity: 1;
+  pointer-events: auto;
+}
+.code-copy-btn.copy-failed {
+  color: var(--wt-color-text);
+  opacity: 1;
+  pointer-events: auto;
+}
+:root:not([data-pointer-focus]) .code-copy-btn:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Blockquotes
+ * -----------------------------------------------------------------------------
+ */
+
+.content blockquote {
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--wt-color-border-subtle);
+  border-left: 3px solid var(--wt-color-accent);
+  position: relative;
+  background: var(--wt-color-bg-elevated);
+  margin: 1rem 0;
+}
+.content blockquote p {
+  margin: 0;
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Tables - Scrollable like code blocks
+ * -----------------------------------------------------------------------------
+ */
+
+/* Tables use display: block + overflow-x: auto for horizontal scrolling within
+   the content area. This prevents tables from breaking out of the container. */
+:is(.content, .example-index) > table {
+  display: block;
+  overflow-x: auto;
+  width: fit-content;
+  max-width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  margin: 1rem 0;
+  border-radius: 0.5rem;
+  border: 1px solid var(--wt-color-border-subtle);
+}
+:is(.content, .example-index) > table th,
+:is(.content, .example-index) > table td {
+  border: 1px solid var(--wt-color-border-subtle);
+  border-top: none;
+  border-left: none;
+  padding: 0.6rem 0.875rem;
+  text-align: left;
+  vertical-align: top;
+}
+/* Remove right border on last column (table border handles it) */
+:is(.content, .example-index) > table th:last-child,
+:is(.content, .example-index) > table td:last-child {
+  border-right: none;
+}
+/* Remove bottom border on last row (table border handles it) */
+:is(.content, .example-index) > table tr:last-child td {
+  border-bottom: none;
+}
+:is(.content, .example-index) > table th {
+  background-color: var(--wt-color-bg-soft);
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--wt-color-text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+:is(.content, .example-index) > table td {
+  font-size: 0.9rem;
+}
+/* Prevent inline code from wrapping (paths, commands) */
+:is(.content, .example-index) > table td code {
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+/* But allow multiline code blocks in tables to wrap */
+:is(.content, .example-index) > table td pre code {
+  white-space: pre;
+}
+:is(.content, .example-index) > table td:first-child {
+  font-weight: 550;
+  color: var(--wt-color-text);
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Lists
+ * -----------------------------------------------------------------------------
+ */
+
+ul,
+ol {
+  padding-left: 1.5rem;
+  margin-top: 0.5rem;
+}
+ul > li,
+ol > li {
+  padding: 0.15rem 0;
+  color: var(--wt-color-text);
+}
+ul > li::marker {
+  color: var(--wt-color-accent);
+}
+
+/*
+ * -----------------------------------------------------------------------------
+ * Figures
+ * -----------------------------------------------------------------------------
+ */
+
+figure {
+  margin: 1.5rem 0;
+}
+figcaption {
+  text-align: center;
+  font-size: 0.9rem;
+  color: var(--wt-color-text-muted);
+  margin-top: 0.5rem;
+}

@@ -1,0 +1,61 @@
+#!/usr/bin/env -S ruby -S sumi
+# frozen_string_literal: true
+
+STYLE = {
+  ".labels" => { fill: "black", font: "3pt monospace" },
+  ".majors" => { stroke: "black", "stroke-width": 0.3 },
+  ".halves" => { stroke: "black", "stroke-width": 0.15 },
+  ".minors" => { stroke: "black", "stroke-width": 0.15 },
+  ".frame" => { stroke: "black", "stroke-width": 0.15, fill: "none" }
+}.freeze
+
+MM_PER_CM = 10
+
+canvas = Canvas width: 170, height: 30, unit: :mm, margins: [5, 10]
+ruler = Ruler brut: canvas.inner.width, unit: 1, multiple: MM_PER_CM
+
+SVG :inkscape, canvas, "shape-rendering": "geometricPrecision" do
+  css STYLE
+
+  width = canvas.inner.width.to_i
+  height = canvas.inner.height.to_i
+  majors = ruler.ds[1...-1]
+  minors = ruler.ms[1...-1] - ruler.ds - ruler.hs
+
+  g id: "ruler" do
+    rect id: "frame", width:, height:, class: "frame"
+
+    layer id: "minors" do
+      length = 2
+
+      minors.each do |x|
+        VLineBy x:, y: 0, length:, class: "minors"
+        VLineBy x:, y: height, length: -length, class: "minors"
+      end
+    end
+
+    layer id: "halves" do
+      length = 4
+
+      ruler.hs.each do |x|
+        VLineBy x:, y: 0, length:, class: "halves"
+        VLineBy x:, y: height, length: -length, class: "halves"
+      end
+    end
+
+    layer id: "majors" do
+      length = 6
+
+      majors.each do |x|
+        VLineBy x:, y: 0, length:, class: "majors"
+        VLineBy x:, y: height, length: -length, class: "majors"
+      end
+
+      layer id: "labels" do
+        majors.each do |x|
+          text (x / MM_PER_CM).to_i.to_s, "text-anchor": "middle", x: x.to_i, y: length + 5.5, class: "labels"
+        end
+      end
+    end
+  end
+end.Save

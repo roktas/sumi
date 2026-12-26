@@ -3,7 +3,7 @@ import { checkLocks, BaselineError, type Side } from "@elifba/sumi/audit"
 import { detail, Failure } from "./error.js"
 import { load, type Sources } from "./loader/index.js"
 import type { Options } from "./parse.js"
-import { baseline, reference, referenceOptions } from "./command/diff.js"
+import { baseline, reference, referenceOptions } from "./reference.js"
 import { prepare, select, type Selected } from "./prepare.js"
 
 type Guard = { baseline: Side; targets: readonly string[] }

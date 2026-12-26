@@ -66,7 +66,7 @@ function measured(options: AxisRepeat, horizontal: boolean, measure: Measure) {
   }
   validate(options)
   if (span === undefined || !Number.isSafeInteger(start) || start < 0) throw new RangeError("Invalid Repeat range.")
-  const items: { child: Child; position: number }[] = []
+  const items: { child: Child; position: number; start: number; size: number }[] = []
   let next = 0,
     end = 0
   for (let i = 0; n === undefined ? next < span : i < n; i++) {
@@ -78,12 +78,15 @@ function measured(options: AxisRepeat, horizontal: boolean, measure: Measure) {
       if (n !== undefined) throw new RangeError("The items do not fit in the span.")
       break
     }
-    items.push({ child, position: next - origin })
+    items.push({ child, position: next - origin, start: next, size })
     end = Math.max(end, edge)
     next += d ?? size + gap
   }
   const rest = Math.max(0, span - end)
-  const extra = (n !== undefined || align === "between") && items.length > 1 ? rest / (items.length - 1) : 0
+  const extra =
+    (n !== undefined || align === "between") && items.length > 1
+      ? Math.min(...items.slice(1).map((item, k) => Math.max(0, span - item.start - item.size) / (k + 1)))
+      : 0
   return repeat({
     ...options,
     n: items.length,

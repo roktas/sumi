@@ -3,7 +3,70 @@ import { colors } from "../core/color.js"
 import { paint as validatePaint } from "../core/style.js"
 import { reference, type Reference } from "../core/slot.js"
 import type { Unit } from "../canvas/index.js"
-import { convert, isLength, resolveParams, type Numeric, type Length } from "./param.js"
+import { convert, isLength, validateField, type Numeric, type Length } from "./param.js"
+
+function hexByte(value: number): string {
+  return Math.round(Math.min(1, Math.max(0, value)) * 255)
+    .toString(16)
+    .padStart(2, "0")
+}
+
+function canonicalHex(r: number, g: number, b: number, a = 1): string {
+  const rgb = `#${hexByte(r)}${hexByte(g)}${hexByte(b)}`
+  const alpha = hexByte(a)
+  return alpha === "ff" ? rgb : rgb + alpha
+}
+
+function hslToRgb(h: number, s: number, l: number): [number, number, number] {
+  const hue = ((h % 360) + 360) % 360
+  const c = (1 - Math.abs(2 * l - 1)) * s
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1))
+  const m = l - c / 2
+  const [r, g, b]: [number, number, number] =
+    hue < 60
+      ? [c, x, 0]
+      : hue < 120
+        ? [x, c, 0]
+        : hue < 180
+          ? [0, c, x]
+          : hue < 240
+            ? [0, x, c]
+            : hue < 300
+              ? [x, 0, c]
+              : [c, 0, x]
+  return [r + m, g + m, b + m]
+}
+
+function parseColorChannel(s: string | undefined, scale = 1): number {
+  if (!s) return 0
+  return s.endsWith("%") ? parseFloat(s) / 100 : parseFloat(s) / scale
+}
+
+function parseFunctionalColor(value: string): string {
+  validatePaint(value)
+  const fn = /^(rgb|hsl)a?\(([^()]+)\)$/i.exec(value)
+  if (!fn?.[1] || !fn[2]) throw new TypeError(`Unknown color ${value}.`)
+  const isHsl = fn[1].toLowerCase() === "hsl"
+  const body = fn[2].trim()
+  const comma = body.includes(",")
+  const [channels, alphaPart] = body.split("/")
+  const parts = comma ? body.split(",").map((s) => s.trim()) : (channels?.trim().split(/\s+/) ?? [])
+  if (alphaPart !== undefined && !comma) parts.push(alphaPart.trim())
+  const a = parts[3] === undefined ? 1 : parseColorChannel(parts[3])
+  if (isHsl) {
+    const h = parseFloat(parts[0] ?? "0")
+    const s = Math.min(1, Math.max(0, parseColorChannel(parts[1])))
+    const l = Math.min(1, Math.max(0, parseColorChannel(parts[2])))
+    const [r, g, b] = hslToRgb(h, s, l)
+    return canonicalHex(r, g, b, a)
+  }
+  return canonicalHex(
+    parseColorChannel(parts[0], 255),
+    parseColorChannel(parts[1], 255),
+    parseColorChannel(parts[2], 255),
+    a,
+  )
+}
 
 export type Color = Readonly<{ kind: "color"; default: string }>
 export function color(value: string): Color {
@@ -12,16 +75,13 @@ export function color(value: string): Color {
   if (lower === "none") return Object.freeze({ kind: "color", default: "none" })
   if (lower === "currentcolor") return Object.freeze({ kind: "color", default: "currentColor" })
   if (lower === "transparent") return Object.freeze({ kind: "color", default: "transparent" })
-  const hex = Object.hasOwn(colors, lower) ? colors[lower]?.slice(1) : lower.startsWith("#") ? lower.slice(1) : ""
+  const hex = Object.hasOwn(colors, lower) ? colors[lower]?.slice(1) : lower.startsWith("#") ? lower.slice(1) : lower
   if (hex && /^(?:[a-f0-9]{3,4}|[a-f0-9]{6}|[a-f0-9]{8})$/.test(hex)) {
     let full = hex.length <= 4 ? Array.from(hex, (c) => c + c).join("") : hex
     if (full.length === 8 && full.endsWith("ff")) full = full.slice(0, 6)
     return Object.freeze({ kind: "color", default: "#" + full })
   }
-  if (/^(?:rgb|hsl)a?\(/i.test(value)) {
-    validatePaint(value)
-    return Object.freeze({ kind: "color", default: value })
-  }
+  if (/^(?:rgb|hsl)a?\(/i.test(value)) return Object.freeze({ kind: "color", default: parseFunctionalColor(value) })
   throw new TypeError(`Unknown color ${value}.`)
 }
 
@@ -61,7 +121,7 @@ export function resolveStyle(fields: StyleSchema, input: unknown): StyleValues {
           if (typeof value !== "string") throw new TypeError("Expected a color.")
           return [key, color(value).default]
         }
-        resolveParams({ value: field }, { value })
+        if (!validateField(field, value, "style." + key)) throw new RangeError("Invalid Style value.")
         if (
           typeof value === "number" &&
           (value < 0 || (!isLength(field) && value > (field.kind === "percent" ? 100 : 1)))

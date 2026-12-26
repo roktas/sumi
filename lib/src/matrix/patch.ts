@@ -29,10 +29,15 @@ export function combine(ids: readonly string[], edits: readonly Edit[], shared: 
       merged.style = { ...previous?.style, ...patch.style }
     }
     if (patch.rules) {
-      const rules = { ...previous?.rules }
+      const rules = Object.assign(Object.create(null), previous?.rules)
       for (const [selector, block] of Object.entries(patch.rules)) {
-        for (const [property, value] of Object.entries(block)) put(["rules", selector, property], canonical(value))
-        rules[selector] = { ...rules[selector], ...block }
+        const clean: Record<string, unknown> = Object.create(null)
+        for (const [property, value] of Object.entries(block)) {
+          if (value === undefined) continue
+          put(["rules", selector, property], canonical(value))
+          clean[property] = value
+        }
+        rules[selector] = { ...rules[selector], ...clean }
       }
       merged.rules = rules
     }
@@ -49,7 +54,14 @@ export function combine(ids: readonly string[], edits: readonly Edit[], shared: 
         common[key] = value
       }
     }
-    if (!Object.keys(local).length && (shared || !params)) continue
+    const hasLocal =
+      local.profile !== undefined ||
+      Object.keys(local.style ?? {}).length > 0 ||
+      Object.values(local.rules ?? {}).some((block) => Object.values(block).some((v) => v !== undefined))
+    if (!hasLocal && (shared || !Object.keys(params ?? {}).length)) {
+      if (variantId !== undefined && !known.has(variantId)) throw new Error("A local patch needs one target cell.")
+      continue
+    }
     if (variantId === undefined || !known.has(variantId)) throw new Error("A local patch needs one target cell.")
     assign(variantId, shared ? local : patch)
   }

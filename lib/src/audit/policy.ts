@@ -23,13 +23,16 @@ export function check(input: SceneCheck): SceneCheck
 export function check(input: Check): Check
 export function check(input: Check): Check {
   if (
+    !input ||
+    typeof input !== "object" ||
     !name(input.id, "id") ||
     !name(input.title, "title") ||
     !["scene", "matrix"].includes(input.scope) ||
-    typeof input.run !== "function"
+    typeof input.run !== "function" ||
+    (input.improves !== undefined && typeof input.improves !== "function")
   )
     throw new TypeError("Invalid Check.")
-  if (input.thresholds) canonical(input.thresholds)
+  if (input.thresholds !== undefined) canonical(input.thresholds)
   return Object.freeze({ ...input })
 }
 

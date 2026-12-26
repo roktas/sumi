@@ -297,7 +297,7 @@ const shadowSnapshot = (filter?: string) =>
     }),
   ).snapshot()
 
-test("Changed masks, clip paths, and drop-shadow filters are detected without Provenance (X03, X04)", () => {
+test("Changed masks, clip paths, and drop-shadow filters are detected without Provenance", () => {
   const clipDiff = diff(
     { snapshot: clipSnapshot(10), provenance: null },
     { snapshot: clipSnapshot(8), provenance: null },
@@ -350,4 +350,60 @@ test("Changed masks, clip paths, and drop-shadow filters are detected without Pr
   assert.ok(shadowDiff.styleOnlyChanged.some((item) => item.stableKey === "#box"))
   assert.equal(shadowDiff.sameStyle, false)
   assert.equal(shadowDiff.sameGeometry, true)
+})
+
+const descendantClip = (width: number) =>
+  Scene(
+    SVG({
+      canvas,
+      children: [
+        element("defs", {
+          children: element("clipPath", { id: "c", children: element("rect", { width, height: 10 }) }),
+        }),
+        element("g", {
+          id: "wrapper",
+          children: element("rect", { id: "inner", width: 8, height: 8, "clip-path": "url(#c)" }),
+        }),
+      ],
+    }),
+  ).snapshot()
+
+test("checkLocks detects direct and descendant mask/clip resource drift and flags missing evidence", () => {
+  const driftedProvenance = { ...provenance, geometryHash: "5".repeat(64) }
+  const directLock = checkLocks(
+    { snapshot: maskedSnapshot("white", 10), provenance },
+    { snapshot: maskedSnapshot("white", 6), provenance: driftedProvenance },
+    ["#box"],
+  )
+  assert.equal(directLock.lockViolations.length, 1)
+  assert.equal(directLock.lockViolations[0]?.target, "#box")
+
+  const descendantLock = checkLocks(
+    { snapshot: descendantClip(10), provenance },
+    { snapshot: descendantClip(6), provenance: driftedProvenance },
+    ["#wrapper"],
+  )
+  assert.equal(descendantLock.lockViolations.length, 1)
+  assert.equal(descendantLock.lockViolations[0]?.target, "#wrapper")
+
+  const noBaseResources = descendantClip(10)
+  delete noBaseResources.resources
+  assert.throws(
+    () =>
+      checkLocks(
+        { snapshot: noBaseResources, provenance },
+        { snapshot: descendantClip(6), provenance: driftedProvenance },
+        ["#wrapper"],
+      ),
+    BaselineError,
+  )
+
+  const noNextResources = descendantClip(6)
+  delete noNextResources.resources
+  const incompleteLock = checkLocks(
+    { snapshot: descendantClip(10), provenance },
+    { snapshot: noNextResources, provenance: driftedProvenance },
+    ["#wrapper"],
+  )
+  assert.equal(incompleteLock.incomplete, true)
 })

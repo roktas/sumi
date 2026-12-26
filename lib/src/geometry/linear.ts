@@ -65,8 +65,9 @@ export function vec({ length, angle: bearing }: Polar): Vec {
 }
 
 export function line(from: Point, span: Polar): Line {
+  const start = place(from, 0, 0)
   const { x, y } = vec(span)
-  return Object.freeze({ from, to: place(from, x, y) })
+  return Object.freeze({ from: start, to: place(start, x, y) })
 }
 
 function direction({ x, y }: Vec) {
@@ -76,8 +77,9 @@ function direction({ x, y }: Vec) {
 }
 
 export function equation({ from, to }: Line): Equation {
-  const { x, y } = direction({ x: to.x - from.x, y: to.y - from.y })
-  return { origin: from, direction: { x, y } }
+  const origin = place(from, 0, 0)
+  const { x, y } = direction({ x: to.x - origin.x, y: to.y - origin.y })
+  return { origin, direction: { x, y } }
 }
 
 export function polar({ from, to }: Line): Polar {
@@ -130,23 +132,25 @@ export function intersect(a: Equation, b: Equation): Point | null {
 }
 
 export function parallelogram(origin: Point, base: Polar, side: Polar): Parallelogram {
+  const start = place(origin, 0, 0)
   const ab = vec(base),
     da = vec(side)
   if (Math.abs(cross(direction(ab), direction(da))) <= parallel) throw new RangeError("Expected two independent sides.")
-  const b = place(origin, ab.x, ab.y)
-  return { closed: true, points: [origin, b, place(b, -da.x, -da.y), place(origin, -da.x, -da.y)] }
+  const b = place(start, ab.x, ab.y)
+  return { closed: true, points: [start, b, place(b, -da.x, -da.y), place(start, -da.x, -da.y)] }
 }
 
 export function edges({ points, closed }: Polygon | Polyline): readonly Line[] {
   const first = points[0]
   if (!first || points.length < (closed ? 3 : 2)) throw new RangeError("Too few vertices.")
+  const start = place(first, 0, 0)
   const lines: Line[] = []
-  let previous = first
-  for (const [i, p] of points.entries()) {
-    if (!Number.isFinite(p.x) || !Number.isFinite(p.y)) throw new RangeError("Expected finite coordinates.")
-    if (i) lines.push({ from: previous, to: p })
-    previous = p
+  let previous = start
+  for (const p of points.slice(1)) {
+    const next = place(p, 0, 0)
+    lines.push({ from: previous, to: next })
+    previous = next
   }
-  if (closed) lines.push({ from: previous, to: first })
+  if (closed) lines.push({ from: previous, to: start })
   return lines
 }

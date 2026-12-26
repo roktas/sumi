@@ -12,7 +12,7 @@ import {
   type StyleRules,
   type VNode,
 } from "../core/index.js"
-import { presentation } from "#vocabulary"
+import { presentation, typography } from "#vocabulary"
 import { imported, origins } from "../core/vnode.js"
 import { maxSize, sanitize } from "./sanitize.js"
 
@@ -25,7 +25,7 @@ export function references(node: ElementNode): string[] {
   return refs
 }
 
-function copy(node: Occurrence, inherited: Record<string, unknown>, prefix = ""): ElementNode {
+function copy(node: Occurrence, inherited: Record<string, unknown>, prefix = "", keepStyle = false): ElementNode {
   const attrs: Record<string, unknown> = { ...inherited, ...node.original.attrs }
   if (inherited["_:doc"] && node.original.attrs["_:doc"])
     attrs["_:doc"] = [inherited["_:doc"], node.original.attrs["_:doc"]].join("\n")
@@ -48,7 +48,7 @@ function copy(node: Occurrence, inherited: Record<string, unknown>, prefix = "")
   const children: VNode[] = []
   for (const child of node.children) {
     if (child.kind !== "element") children.push(child)
-    else if (child.tag !== "style") children.push(copy(child, {}, prefix))
+    else if (keepStyle || child.tag !== "style") children.push(copy(child, {}, prefix, keepStyle))
   }
   const result = element(node.tag, { ...attrs, children })
   const origin = origins.get(node.original)
@@ -145,7 +145,7 @@ export function extract(document: Document, selection: string | Selection): Docu
       for (const [key, value] of Object.entries({ ...parent.original.attrs, ...parent.css })) {
         if (Object.hasOwn(attrs, key) || ["visibility", "display", "opacity", "overflow"].includes(key)) continue
         if (
-          (styles === "computed" && Object.hasOwn(presentation, key)) ||
+          (styles === "computed" && (Object.hasOwn(presentation, key) || typography.has(key))) ||
           (key.startsWith("xmlns:") && parent !== root)
         )
           attrs[key] = value
@@ -219,7 +219,7 @@ export function extract(document: Document, selection: string | Selection): Docu
   const children = [
     ...rootDescriptions.map((node) => copy(node, {})),
     ...(dependencies.length ? [element("defs", { children: dependencies })] : []),
-    copy(selected, inherited(selected, true)),
+    copy(selected, inherited(selected, true), "", styles === "local"),
   ]
   const attrs: Record<string, unknown> = { ...root.original.attrs }
   for (const key of Object.keys(presentation)) delete attrs[key]
@@ -281,6 +281,7 @@ export function scopedStyle(scope: string, rules: StyleRules | PaintRules, optio
 }
 
 export function fragment(document: Document, options?: Fragment): ElementNode {
+  if (typeof options === "object" && options === null) throw new TypeError("Invalid fragment options.")
   if (
     typeof options === "object" &&
     options.target === undefined &&
@@ -291,15 +292,21 @@ export function fragment(document: Document, options?: Fragment): ElementNode {
     options.stripClasses === undefined &&
     options.rules === undefined
   )
-    throw new TypeError("Expected a target or prefix.")
+    throw new TypeError("Expected a target, prefix, resource, viewport, crop, stripClasses, or rules option.")
   let result =
     options === undefined || (typeof options === "object" && options.target === undefined)
       ? document
       : extract(document, options)
   if (typeof options === "object") {
-    if (options.stripClasses)
-      result = sanitize("kind" in result ? stripClassesFrom(result) : result.map(stripClassesFrom))
-    if (options.rules) result = sanitize(withStyles(result, { paint: options.rules }))
+    let dirty = false
+    if (options.stripClasses) {
+      result = "kind" in result ? stripClassesFrom(result) : result.map(stripClassesFrom)
+      dirty = true
+    }
+    if (options.rules) {
+      result = withStyles(result, { paint: options.rules })
+      dirty = true
+    }
     if (options.viewport || options.crop) {
       const rootNode = "kind" in result ? result : result.at(-1)
       if (rootNode?.kind !== "element") throw new TypeError("Expected an SVG document.")
@@ -319,7 +326,8 @@ export function fragment(document: Document, options?: Fragment): ElementNode {
         if (viewBox !== undefined) patch.viewBox = Array.isArray(viewBox) ? viewBox.join(" ") : String(viewBox)
       }
       const updated = revise(rootNode, { attrs: { ...rootNode.attrs, ...patch } })
-      result = sanitize("kind" in result ? updated : [...result.slice(0, -1), updated])
+      result = "kind" in result ? updated : [...result.slice(0, -1), updated]
+      dirty = true
     }
     if (options.prefix !== undefined) {
       if (
@@ -328,8 +336,11 @@ export function fragment(document: Document, options?: Fragment): ElementNode {
         options.prefix.length > 128
       )
         throw new TypeError("Invalid SVG ID prefix.")
-      result = sanitize(copy(preRender(result).root, {}, options.prefix + "-"))
+      if (dirty || options.target === undefined) result = sanitize(result)
+      result = copy(preRender(result).root, {}, options.prefix + "-")
+      dirty = true
     }
+    if (dirty) result = sanitize(result)
   }
   const root = "kind" in result ? result : result.at(-1)
   if (root?.kind !== "element") throw new TypeError("Expected an SVG document.")

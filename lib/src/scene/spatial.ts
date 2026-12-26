@@ -88,8 +88,13 @@ export function spatial(canvas: Canvas, nodes: readonly SceneNode[], parts: Read
       } else if (left && right) {
         for (const x of left)
           for (const y of right) {
-            if (key === "overlap") min = overlaps(x, y) ? -1 : Math.min(min, 0)
-            else min = Math.min(min, distance(x, y))
+            if (key === "overlap") {
+              if (overlaps(x, y)) {
+                min = -1
+                return
+              }
+              min = Math.min(min, 0)
+            } else min = Math.min(min, distance(x, y))
           }
       } else if (a.projection && b.projection) {
         const gap = alignedGap(a.projection.pieces(identity), b.projection.pieces(identity))
@@ -282,6 +287,8 @@ export function spatial(canvas: Canvas, nodes: readonly SceneNode[], parts: Read
       return gaps
     },
     clearance(selector, box = "trim", basis = "centerline") {
+      if (box !== "inner" && box !== "trim" && box !== "bleed") throw new TypeError("Invalid clearance box.")
+      if (basis !== "centerline" && basis !== "ink") throw new TypeError("Expected centerline or ink.")
       return select(selector).map((node) => {
         if (node.boundsKind[basis === "ink" ? "ink" : "geometry"] === "unknown") return "needs-dom"
         const extent = basis === "ink" ? node.inkBounds : node.geometryBounds

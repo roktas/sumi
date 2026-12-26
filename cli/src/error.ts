@@ -22,3 +22,15 @@ export class Failure extends Error {
 export function detail(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
+
+export function checkVersion(value: unknown, family: "variant" | "scene" | "checks" | "baseline"): void {
+  if (
+    value &&
+    typeof value === "object" &&
+    "schemaVersion" in value &&
+    typeof value.schemaVersion === "string" &&
+    value.schemaVersion.startsWith(`sumi.${family}/`) &&
+    value.schemaVersion !== `sumi.${family}/1`
+  )
+    throw new Failure("unsupported-version", `Unsupported ${family} version.`)
+}

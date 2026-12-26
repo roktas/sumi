@@ -1,7 +1,6 @@
 import { round } from "@elifba/sumi/math"
 import { nestSVG } from "#format"
-import { coordinates, sheets } from "#coordinates"
-import type { SceneCanvas } from "@elifba/sumi/scene"
+import { coordinates, sheets, type SceneCanvas } from "#coordinates"
 import { convertUnit, type Paper } from "@elifba/sumi/canvas"
 import { element, renderSVG, revise, type Document, type PreRender } from "@elifba/sumi/core"
 import { label } from "./tag.js"
@@ -78,7 +77,8 @@ export function exportProof(
     paint.display === "none" ||
     Number(paint.opacity ?? 1) !== 1 ||
     paint.mask ||
-    paint["clip-path"]
+    paint["clip-path"] ||
+    (paint.filter && paint.filter !== "none")
   )
     throw new TypeError("Proof marks require an opaque, untransformed SVG root without clipping.")
   let conflict = ""

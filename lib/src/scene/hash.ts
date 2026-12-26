@@ -59,8 +59,8 @@ function projection(
       if ((tag === "text" || tag === "tspan" || tag === "textPath") && value !== undefined) geometry[key] = value
       delete paint[key]
     }
-    if (attrs.filter) {
-      paint.filter = attrs.filter
+    if (node.css.filter ?? attrs.filter) {
+      paint.filter = node.css.filter ?? attrs.filter ?? ""
       delete geometry.filter
     }
     styles.push(paint)
@@ -93,6 +93,8 @@ function projection(
             "pattern",
             "linearGradient",
             "radialGradient",
+            "sodipodi:namedview",
+            "inkscape:page",
           ].includes(child.tag)
         )
           children.push(project(child, colors))
@@ -123,8 +125,9 @@ function collectRefs(
   tree: PreRender,
   nodes: readonly { style: Readonly<Record<string, string | undefined>> }[],
   fields: readonly string[],
+  shared?: Map<Occurrence, ComputedPaint>,
 ) {
-  let inherited: Map<Occurrence, ComputedPaint> | undefined
+  let inherited: Map<Occurrence, ComputedPaint> | undefined = shared
   const refs: Record<string, string> = {}
   const cache = new Map<Occurrence, string>()
   const active = new Set<Occurrence>()
@@ -148,18 +151,23 @@ function collectRefs(
       }
     }
   }
-  return inherited ? refs : undefined
+  return Object.keys(refs).length ? refs : undefined
 }
 
 export function paintServers(
   tree: PreRender,
   nodes: readonly { style: Readonly<Record<string, string | undefined>> }[],
+  inherited?: Map<Occurrence, ComputedPaint>,
 ) {
-  return collectRefs(tree, nodes, ["fill", "stroke"])
+  return collectRefs(tree, nodes, ["fill", "stroke"], inherited)
 }
 
-export function resources(tree: PreRender, nodes: readonly { style: Readonly<Record<string, string | undefined>> }[]) {
-  return collectRefs(tree, nodes, ["mask", "clip-path"])
+export function resources(
+  tree: PreRender,
+  nodes: readonly { style: Readonly<Record<string, string | undefined>> }[],
+  inherited?: Map<Occurrence, ComputedPaint>,
+) {
+  return collectRefs(tree, nodes, ["mask", "clip-path"], inherited)
 }
 
 export async function hashes(tree: PreRender, canvas?: Canvas): Promise<{ geometryHash: string; styleHash: string }> {

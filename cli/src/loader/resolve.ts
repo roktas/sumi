@@ -16,7 +16,7 @@ export function historical(parent: string) {
 // Only an existing SVGX file takes precedence over a bare package name.
 export function specifier(parent: string, name: string): string {
   const ext = extname(parent)
-  if ((ext && ext.toLowerCase() !== ".svgx") || !/^(?:\.\.?\/)*(?:[\w-]+\/)*[\w-]+$/.test(name)) return name
+  if ((ext && ext.toLowerCase() !== ".svgx") || !/^(?:\.\.?\/)*(?:[\w.-]+\/)*[\w.-]+$/.test(name)) return name
   const path = (name.startsWith(".") ? name : "./" + name) + ".svgx"
   return statSync(join(dirname(parent), path), { throwIfNoEntry: false })?.isFile() ? path : name
 }
@@ -39,14 +39,14 @@ export function dependency(parent: string, path: string): string {
   return file
 }
 
-export function source(path: string, files: Sources): string {
+export function source(path: string, files?: Sources): string {
   try {
     const canonical = realpathSync(path)
     const extension = extname(path).toLowerCase()
     if (/\.(svg|json)$/i.test(canonical) && extension !== extname(canonical).toLowerCase())
       throw new Failure("invalid-input", "Cannot load SVG or JSON data as code.")
     const bytes = readFileSync(canonical)
-    files.set(canonical, createHash("sha256").update(bytes).digest("hex"))
+    if (files) files.set(canonical, createHash("sha256").update(bytes).digest("hex"))
     return bytes.toString("utf8")
   } catch (error) {
     if (error instanceof Failure) throw error

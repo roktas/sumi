@@ -3,7 +3,7 @@ import type { Occurrence, PreRender } from "../core/index.js"
 import { paintServers, resources } from "./hash.js"
 import { apply, type Point, type Affine, type Line, type Arc, type Bezier } from "../geometry/index.js"
 import type { SceneNode } from "./measure.js"
-import type { ComputedPaint } from "./paint.js"
+import { inheritance, type ComputedPaint } from "./paint.js"
 import { type Fingerprints, type SceneSnapshot, type SnapshotNode } from "./schema.js"
 import type { SceneCanvas } from "../canvas/coordinates.js"
 import type { Viewport } from "./transform.js"
@@ -57,7 +57,7 @@ export function occurrence(placement: Placement): SnapshotNode {
     ...(node.tag === "path" && { segments: segments ?? [] }),
     ...(strokeWidth !== undefined && { strokeWidth }),
   }
-  if (node.tag === "text" || node.tag === "tspan")
+  if (node.tag === "text" || node.tag === "tspan" || node.tag === "textPath")
     result.text = node.children
       .map((child) => (child.kind === "text" || child.kind === "cdata" ? child.text : ""))
       .join("")
@@ -77,8 +77,12 @@ export function snapshot(
   const { unit, origin, margin, inner, trim, bleed, localToMm, mmToLocal, mmToPDF, pdfToMm } = canvas
   const viewBox = placements[0]?.node.viewBox
   const nodes = placements.map(occurrence)
-  const servers = paintServers(tree, nodes)
-  const refs = resources(tree, nodes)
+  const needsInheritance = nodes.some(({ style }) =>
+    ["fill", "stroke", "mask", "clip-path"].some((key) => style[key]?.startsWith("url(#")),
+  )
+  const inherited = needsInheritance ? inheritance(tree.root) : undefined
+  const servers = paintServers(tree, nodes, inherited)
+  const refs = resources(tree, nodes, inherited)
   return {
     schemaVersion: "sumi.scene/1",
     unit: "mm",

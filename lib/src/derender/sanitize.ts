@@ -118,7 +118,11 @@ function check(tag: string, key: string, value: string, refs: Set<string>, bindi
     ].includes(key)
   )
     return
-  if ((tag === "style" && key === "type" && value === "text/css") || (tag === "svg" && key === "version")) return
+  if (tag === "style" && key === "type" && value === "text/css") return
+  if (tag === "svg" && key === "version") {
+    if (["1.0", "1.1", "2.0"].includes(value)) return
+    throw new TypeError("Invalid SVG version.")
+  }
   if (tag.endsWith("Gradient")) {
     if (key === "gradientTransform") return
     if (key === "gradientUnits") {
@@ -156,7 +160,18 @@ function check(tag: string, key: string, value: string, refs: Set<string>, bindi
     }
   }
   if (tag === "stop" && key === "offset") return
-  if (tag === "clipPath" && key === "clipPathUnits") return
+  if (tag === "clipPath" && key === "clipPathUnits") {
+    if (["userSpaceOnUse", "objectBoundingBox"].includes(value)) return
+    throw new TypeError("Invalid clipPathUnits value.")
+  }
+  if (tag === "mask" && (key === "maskUnits" || key === "maskContentUnits")) {
+    if (["userSpaceOnUse", "objectBoundingBox"].includes(value)) return
+    throw new TypeError(`Invalid ${key} value.`)
+  }
+  if (key === "vector-effect") {
+    if (["none", "non-scaling-stroke", "non-scaling-size", "non-rotation", "fixed-position"].includes(value)) return
+    throw new TypeError("Invalid vector-effect value.")
+  }
   if (key === "filter") {
     const dropShadow =
       /^drop-shadow\(-?(?:\d+(?:\.\d+)?|\.\d+)px -?(?:\d+(?:\.\d+)?|\.\d+)px (?:\d+(?:\.\d+)?|\.\d+)px rgba\((?:\d+(?:\.\d+)?|\.\d+),\s*(?:\d+(?:\.\d+)?|\.\d+),\s*(?:\d+(?:\.\d+)?|\.\d+),\s*(?:\d+(?:\.\d+)?|\.\d+)\)\)$/
@@ -193,9 +208,14 @@ export const maxSize = 4194304
 
 function lowerStyleNode(attrs: StyleRules): ElementNode {
   const lowered = Object.entries(attrs).map(([selector, block]) => {
-    if (selector !== "*" && !absoluteSelector(selector)) throw new TypeError(`Unsupported selector ${selector}.`)
+    const escaped =
+      selector.startsWith("#") && name.test(selector.slice(1))
+        ? "#" + selector.slice(1).replaceAll(".", "\\.")
+        : undefined
+    if (selector !== "*" && !absoluteSelector(selector) && !escaped)
+      throw new TypeError(`Unsupported selector ${selector}.`)
     return {
-      selector,
+      selector: escaped ?? selector,
       declarations: Object.freeze(lowerDeclarations(block, 100)),
     }
   })
@@ -205,8 +225,8 @@ function lowerStyleNode(attrs: StyleRules): ElementNode {
 export function sanitize(document: Document): Document {
   const sheet: Sheet = []
   const resources: RefMap = new Map()
+  const budget = { work: 0 }
   let count = 0,
-    work = 0,
     paths = 0,
     size = 0
   const nodes = "kind" in document ? [document] : document
@@ -236,7 +256,7 @@ export function sanitize(document: Document): Document {
     }
   }
   collect(root, 1)
-  sheet.sort((a, b) => a.rank - b.rank)
+  sheet.sort((a, b) => a.rank - b.rank || a.order - b.order)
   const indexed = indexSheet(sheet)
   const stack: ElementNode[] = []
   function visit(node: ElementNode, scope: Record<string, string>, preserve: boolean): ElementNode {
@@ -261,10 +281,9 @@ export function sanitize(document: Document): Document {
       attrs[key] = value
     }
     stack.push(node)
-    if ((work += sheet.length * stack.length) > 2000000 || size > maxSize)
-      throw new RangeError("SVG work limit exceeded.")
     const inlineRefs: RefMap = new Map()
-    const css = cascade(stack, sheet, declarations(attrs.style ?? "", inlineRefs), indexed)
+    const css = cascade(stack, sheet, declarations(attrs.style ?? "", inlineRefs), indexed, budget)
+    if (budget.work > 2000000 || size > maxSize) throw new RangeError("SVG work limit exceeded.")
     for (const ref of inlineRefs.keys()) refs.add(ref)
     for (const value of Object.values(css)) if (value.startsWith("url(#")) refs.add(value.slice(4, -1))
     const children: VNode[] = []

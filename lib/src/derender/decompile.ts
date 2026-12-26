@@ -55,7 +55,8 @@ function reachable(nodes: readonly VNode[], ids: Set<string>): void {
     for (const id of references(node)) ids.add(id)
     if (node.tag === "style") {
       const css = node.children.map((child) => ("text" in child ? child.text : "")).join("")
-      for (const match of css.matchAll(/#[\w-]+/g)) ids.add(match[0].slice(1))
+      for (const match of css.matchAll(/#((?:[_\p{L}]|\\.)(?:[\p{L}\p{N}\p{M}_.\u00B7-]|\\.)*)/gu))
+        ids.add((match[1] ?? "").replace(/\\(.)/g, "$1"))
     }
     reachable(node.children, ids)
   }
@@ -83,8 +84,7 @@ export function source(input: Document, { target, keep }: Options = {}): string 
   const ids = new Set<string>()
   if (target) ids.add(target.slice(1))
   if (!keep) reachable(nodes, ids)
-  const core = new Set<string>(),
-    imports = new Set(["Imported", "Raw"])
+  const core = new Set<string>()
   const lines = ["export default (", "  <Imported>"]
   function emit(node: VNode, indent: string): void {
     if (node.kind !== "element" && !("text" in node)) throw new TypeError("Expected imported SVG content.")
@@ -152,7 +152,7 @@ export function source(input: Document, { target, keep }: Options = {}): string 
   }
   for (const node of nodes) emit(node, "    ")
   lines.push("  </Imported>", ")", "")
-  const headers = [`import { ${[...imports].join(", ")} } from "@elifba/sumi/derender"`]
+  const headers = ['import { Imported, Raw } from "@elifba/sumi/derender"']
   if (core.size) headers.unshift(`import { ${[...core].toSorted().join(", ")} } from "@elifba/sumi/core"`)
   return [...headers, "", ...lines].join("\n")
 }

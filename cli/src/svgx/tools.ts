@@ -31,16 +31,28 @@ function format(file: string, code: string): string {
   if (result.status !== 0) throw new Error(result.stderr.replaceAll(file + ".tsx", file))
   const output = result.stdout
   // Oxfmt protects JSX with a leading semicolon. Only SVGX's final expression has its own boundary.
-  const last = separate(output).program.body.at(-1)
+  const body = separate(output).program.body
+  const last = body.at(-1)
+  const hasDefault = body.some(
+    (node) =>
+      node.type === "ExportDefaultDeclaration" ||
+      (node.type === "ExportNamedDeclaration" &&
+        node.specifiers.some(({ exported }) => ("name" in exported ? exported.name : exported.value) === "default")),
+  )
   if (
+    !hasDefault &&
     last?.type === "ExpressionStatement" &&
     last.start != null &&
     (last.expression.type === "JSXElement" || last.expression.type === "JSXFragment") &&
     output.slice(last.start - 1, last.start + 1) === ";<"
   ) {
     const bare = output.slice(0, last.start - 1) + output.slice(last.start)
-    const expression = separate(bare).program.body.at(-1)
-    if (expression?.type === "ExpressionStatement" && expression.expression.type === last.expression.type) return bare
+    try {
+      const expression = separate(bare).program.body.at(-1)
+      if (expression?.type === "ExpressionStatement" && expression.expression.type === last.expression.type) return bare
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error
+    }
   }
   return output
 }

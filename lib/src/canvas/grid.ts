@@ -91,6 +91,8 @@ function layout(area: Rect, unit: number, multiple: number, local: boolean) {
     vertical: Object.freeze(vertical.filter(major)),
   })
   const half = (unit * multiple) / 2
+  let cachedHalves: Lines | undefined
+  let cachedBorder: Lines | undefined
   const grid: Grid = Object.freeze({
     box,
     row: Object.freeze({ ...box, height: unit * multiple }),
@@ -98,13 +100,16 @@ function layout(area: Rect, unit: number, multiple: number, local: boolean) {
     minor: Object.freeze({ horizontal, vertical }),
     major: majorLines,
     get halves() {
-      return Object.freeze({
+      return (cachedHalves ??= Object.freeze({
         horizontal: halves(majorLines.horizontal, 0, -half),
         vertical: halves(majorLines.vertical, -half, 0),
-      })
+      }))
     },
     get border() {
-      return Object.freeze({ horizontal: border(majorLines.horizontal), vertical: border(majorLines.vertical) })
+      return (cachedBorder ??= Object.freeze({
+        horizontal: border(majorLines.horizontal),
+        vertical: border(majorLines.vertical),
+      }))
     },
   })
   return Object.freeze({ offset, grid })

@@ -39,6 +39,40 @@ export function parse(command: string, args: string[], mode?: { jsonl: boolean; 
     const jsonEdits = process.env.SUMI_MCP_CHILD === "1"
     delete process.env.SUMI_MCP_CHILD
     if (args.some((arg) => arg.includes("\0"))) invalid("Arguments cannot contain NUL.")
+    if (mode) {
+      const valueOptions = new Set([
+        "--output",
+        "--format",
+        "--precision",
+        "--style",
+        "--set",
+        "--variant",
+        "--baseline",
+        "--lock",
+        "--policy",
+        "--checks",
+        "--profile",
+        "--paper",
+        "--crop",
+        "--target",
+        "--keep",
+      ])
+      let jsonl = false
+      let batch = false
+      for (let i = 0; i < args.length; i++) {
+        const arg = args[i]
+        if (arg === "--") break
+        if (arg && valueOptions.has(arg)) {
+          i++
+          continue
+        }
+        if (arg === "--jsonl") jsonl = true
+        else if (arg === "--sequence" && command === "diff") batch = true
+        else if (arg === "--matrix" && command !== "diff") batch = true
+      }
+      mode.jsonl = command !== "derender" && jsonl
+      mode.batch = command !== "derender" && batch
+    }
     const { values, positionals, tokens } = parseArgs({
       args,
       allowPositionals: true,
@@ -144,7 +178,7 @@ export function parse(command: string, args: string[], mode?: { jsonl: boolean; 
     if (
       values.policy !== undefined &&
       !["print", "plotter", "laser"].includes(values.policy) &&
-      !/\.(ts|js)$/.test(values.policy)
+      !/\.(ts|js)$/i.test(values.policy)
     )
       invalid("Expected a built-in Policy or a .ts or .js file.")
     if (values.checks?.some((path) => !/\.json$/i.test(path))) invalid("Expected a JSON Check file.")
@@ -217,6 +251,8 @@ export function parse(command: string, args: string[], mode?: { jsonl: boolean; 
     const precision = values.precision
     if (precision !== undefined && (!/^\d+$/.test(precision) || Number(precision) > 100))
       invalid("Precision must be an integer from 0 to 100.")
+    if ((command === "render" || command === "svgx") && /\.svg$/i.test(input))
+      throw new Failure("invalid-input", "Expected a Drawing module.")
     if (format !== "svg" && !output) invalid("Specify an output for PNG or PDF.")
     if (format === "pdf") throw new Failure("backend-unavailable", "No PDF encoder is available.", 6)
     return {

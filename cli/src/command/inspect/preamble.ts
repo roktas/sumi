@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs"
 import { extname } from "node:path"
 import { parse } from "@babel/parser"
 import { parseDoc, type Doc } from "@elifba/sumi/scene"
@@ -19,9 +20,20 @@ export function preamble(path: string, files: Sources): FileDoc | null {
     const program =
       ext === ".svgx" || !ext
         ? separate(code).program
-        : parse(code, { sourceType: "module", plugins: ext === ".ts" ? ["typescript"] : ["typescript", "jsx"] }).program
+        : parse(code, {
+            sourceType: "module",
+            plugins: ext === ".ts" ? ["typescript"] : ext === ".tsx" ? ["typescript", "jsx"] : ["jsx"],
+          }).program
     for (const statement of program.body) {
-      if (statement.type !== "ExportNamedDeclaration" || statement.declaration?.type !== "VariableDeclaration") continue
+      if (statement.type !== "ExportNamedDeclaration") continue
+      if (statement.specifiers.length) {
+        for (const specifier of statement.specifiers) {
+          const exported = specifier.exported
+          const name = exported.type === "Identifier" ? exported.name : exported.value
+          if (name === "doc") throw new TypeError("Use a string literal for export const doc.")
+        }
+      }
+      if (statement.declaration?.type !== "VariableDeclaration") continue
       for (const { id, init } of statement.declaration.declarations) {
         if (id.type !== "Identifier" || id.name !== "doc") continue
         const text =
@@ -32,7 +44,7 @@ export function preamble(path: string, files: Sources): FileDoc | null {
               : undefined
         if (statement.declaration.kind !== "const" || typeof text !== "string")
           throw new TypeError("Use a string literal for export const doc.")
-        return { file: path, line: id.loc?.start.line ?? 1, ...parseDoc(text) }
+        return { file: realpathSync(path), line: id.loc?.start.line ?? 1, ...parseDoc(text) }
       }
     }
     return null

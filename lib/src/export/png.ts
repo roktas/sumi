@@ -13,7 +13,7 @@ type Resolution =
   | { height: number; width?: never; dpi?: never }
 
 function pixels(length: string | undefined) {
-  const match = length?.match(/^([0-9.]+)(mm|cm|in|pt|px)?$/)
+  const match = length?.match(/^((?:\d+(?:\.\d+)?|\.\d+))(mm|cm|in|pt|px)?$/)
   if (!match) throw new RangeError("PNG output needs explicit sheet dimensions.")
   const unit = match[2]
   return convertUnit(
@@ -60,6 +60,7 @@ export function encoder(defaultRasterize: Rasterize) {
     if (!(width > 0 && height > 0) || width * height > 64 * 1024 * 1024)
       throw new RangeError("PNG dimensions exceed the supported range.")
     const bytes = await rasterize(svg, width, height)
+    if (!(bytes instanceof Uint8Array)) throw new Error("The encoder returned an invalid PNG or unexpected dimensions.")
     const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     if (
       bytes.length < 45 ||

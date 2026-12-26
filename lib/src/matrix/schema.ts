@@ -16,8 +16,12 @@ import {
 } from "../core/codec.js"
 import { absoluteSelector, declarations } from "../core/style.js"
 
-const path: Guard<string> = (value, key): value is string =>
-  name(value, key) && !/^(?:\/|[a-zA-Z]:\/)/.test(value) && !value.includes("\0") && !value.includes("\\")
+export const path: Guard<string> = (value, key): value is string =>
+  name(value, key) &&
+  value.trim() === value &&
+  !/^(?:\/|[a-zA-Z]:\/)/.test(value) &&
+  !value.includes("\0") &&
+  !value.includes("\\")
 export const variantId: Guard<string> = (value, key): value is string => name(value, key) && !/[\s#/]/.test(value)
 const precision: Guard<number> = (value, key): value is number => index(value, key) && value <= 100
 const positive: Guard<number> = (value, key): value is number => finite(value, key) && value > 0
@@ -28,17 +32,22 @@ export const customPaper = object({
   name,
 })
 type Value = number | boolean | string | Decoded<typeof customPaper> | readonly string[] | readonly number[]
-export const parameter: Guard<Value> = (value, key): value is Value =>
-  finite(value, key) ||
-  flag(value, key) ||
-  text(value, key) ||
+export const parameter: Guard<Value> = (value, key, diagnose): value is Value =>
+  finite(value, key, diagnose) ||
+  flag(value, key, diagnose) ||
+  text(value, key, diagnose) ||
   (Array.isArray(value)
-    ? (typeof value[0] === "string" ? list(name) : list(finite))(value, key)
-    : customPaper(value, key))
+    ? (typeof Object.getOwnPropertyDescriptor(value, 0)?.value === "string" ? list(name) : list(finite))(
+        value,
+        key,
+        diagnose,
+      )
+    : customPaper(value, key, diagnose))
 const pattern = oneOf("solid", "dashed", "dotted")
 const lengths = list(finite)
 type Dash = Decoded<typeof pattern> | readonly number[]
-const dash: Guard<Dash> = (value, key): value is Dash => pattern(value, key) || lengths(value, key)
+const dash: Guard<Dash> = (value, key, diagnose): value is Dash =>
+  pattern(value, key, diagnose) || lengths(value, key, diagnose)
 const paint = object(
   {},
   {
@@ -54,8 +63,8 @@ const paint = object(
     visible: flag,
   },
 )
-const scalar: Guard<number | string | boolean> = (v, k): v is number | string | boolean =>
-  finite(v, k) || text(v, k) || flag(v, k)
+const scalar: Guard<number | string | boolean> = (v, k, d): v is number | string | boolean =>
+  finite(v, k, d) || text(v, k, d) || flag(v, k, d)
 
 const drawing = { drawing: path }
 const cell = { matrix: path, variantId }
@@ -72,7 +81,7 @@ export function decodeProvenance(value: unknown): Provenance {
   return fromMatrix(value) ? decode(cellProvenance, value) : decode(drawingProvenance, value)
 }
 
-export const patch = object(
+const rawPatch = object(
   {},
   {
     params: dictionary(parameter),
@@ -81,6 +90,11 @@ export const patch = object(
     rules: dictionary(paint),
   },
 )
+export const patch: Guard<Decoded<typeof rawPatch>> = (value, key, diagnose): value is Decoded<typeof rawPatch> => {
+  if (!rawPatch(value, key, diagnose)) return false
+  if (value.rules) validatePaintRules(value.rules, 100)
+  return true
+}
 const fields = {
   schemaVersion: oneOf("sumi.variant/1"),
   precision,

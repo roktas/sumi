@@ -171,24 +171,30 @@ function checkReferences(root: Occurrence, ids: Map<string, Occurrence>, rules: 
     }
   }
   const active = new Set<Occurrence>()
-  const done = new Map<Occurrence, { count: number; depth: number; cssChecked: boolean }>()
-  function visit(node: Occurrence, level: number, inheritedCssWidth: boolean): { count: number; depth: number } {
+  const done = new Map<Occurrence, { count: number; depth: number; cssChecked: boolean; lockChecked: boolean }>()
+  function visit(
+    node: Occurrence,
+    level: number,
+    inheritedCssWidth: boolean,
+    inheritedLocked: boolean,
+  ): { count: number; depth: number } {
     // Only named elements can be reached again through a reference.
     const named = node.attrs.id
     const { tag, attrs, children } = node
     const cssWidth =
       node.css["stroke-width"] !== undefined || (inheritedCssWidth && attrs["stroke-width"] === undefined)
+    const locked = Boolean(node.meta.strokeWidthLocked || (inheritedLocked && attrs["stroke-width"] === undefined))
     if (named) {
       if (active.has(node)) throw new TypeError("Cyclic SVG reference.")
       const known = done.get(node)
-      if (known && (!cssWidth || known.cssChecked)) return known
+      if (known && (!cssWidth || known.cssChecked) && (!locked || known.lockChecked)) return known
       active.add(node)
     }
     if (level >= 128) throw new RangeError("SVG reference depth limit exceeded.")
     let count = 1,
       depth = 1
-    function follow(next: Occurrence, passCssWidth = cssWidth): void {
-      const subtree = visit(next, level + 1, passCssWidth)
+    function follow(next: Occurrence, passCssWidth = cssWidth, passLocked = locked): void {
+      const subtree = visit(next, level + 1, passCssWidth, passLocked)
       count += subtree.count
       depth = Math.max(depth, subtree.depth + 1)
       if (count > 200000 || depth > 128) throw new RangeError("SVG expansion limit exceeded.")
@@ -230,22 +236,27 @@ function checkReferences(root: Occurrence, ids: Map<string, Occurrence>, rules: 
       if (tag === "textPath" && ref === href && target.tag !== "path") throw new TypeError("Expected a text path.")
       if (masks.has(ref) && target.tag !== "mask") throw new TypeError("Expected a mask.")
       if (clips.has(ref) && target.tag !== "clipPath") throw new TypeError("Expected a clipPath.")
-      follow(target, ref === href ? cssWidth : false)
+      follow(target, ref === href ? cssWidth : false, ref === href ? locked : false)
       if (ref === href && target.meta.strokeWidthLocked) inheritLock(node, target.meta)
       if (ref === href && target.meta.fillable !== undefined) include(target.meta.fillable)
     }
-    if (node.meta.strokeWidthLocked && cssWidth)
+    if ((locked || node.meta.strokeWidthLocked) && cssWidth)
       throw new TypeError(`Cannot override the geometric stroke width on ${node.meta.stableKey}.`)
     if (fillable !== undefined) node.meta = { ...node.meta, fillable }
-    const result = { count, depth, cssChecked: cssWidth }
+    const result = { count, depth, cssChecked: cssWidth, lockChecked: locked }
     if (named) {
       active.delete(node)
       const previous = done.get(node)
-      done.set(node, previous ? { ...previous, cssChecked: previous.cssChecked || cssWidth } : result)
+      done.set(
+        node,
+        previous
+          ? { ...previous, cssChecked: previous.cssChecked || cssWidth, lockChecked: previous.lockChecked || locked }
+          : result,
+      )
     }
     return done.get(node) ?? result
   }
-  visit(root, 0, false)
+  visit(root, 0, false, false)
 }
 
 function urlRef(value: string | undefined): string | undefined {
@@ -308,14 +319,15 @@ export function preRender(
   for (const { transform } of extensions) {
     if (!transform) continue
     const root = transform(tree)
-    if (root.tag !== "svg") throw new TypeError("Expected one SVG root.")
+    if (!root || typeof root !== "object" || root.kind !== "element" || root.tag !== "svg")
+      throw new TypeError("Expected one SVG root.")
     if (root !== tree.root.original) {
       tree = normalize(root, precision, prolog, grammar)
       tree.original = original
       protect(tree.root, tree.warnings)
     }
   }
-  if (extra.length) tree.extensions = Object.freeze(extensions)
+  if (extensions.length) tree.extensions = Object.freeze(extensions)
   for (const extension of extensions) extension.validate?.(tree)
   for (const extension of extensions) if (extension.lint) tree.warnings.push(...extension.lint(tree))
   Object.freeze(tree.prolog)
@@ -385,7 +397,10 @@ function normalize(
   const ids = new Map<string, Occurrence>()
   const handles = new Map<string, { data: HandleData; ancestors: readonly Occurrence[] }>()
   const ancestors: Occurrence[] = []
-  const definitions = new Map<string, { digest: string; scope: readonly Occurrence[] }>()
+  const definitions = new Map<
+    string,
+    { node: Occurrence; rules: Rule[]; digest?: string; scope: readonly Occurrence[] }
+  >()
   const collected: Occurrence[] = []
   const rules: Rule[] = []
   const xlink = original.attrs["xmlns:xlink"]
@@ -473,6 +488,13 @@ function normalize(
     const stableKey = id ? "#" + id : path
     if (id) scope = [...scope, id]
     const source = sourceOf(node)
+    const strokeWidth = bound
+      ? bound.width
+      : typeof stroke === "number"
+        ? stroke
+        : typeof stroke === "string" && /^\+?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(stroke)
+          ? Number(stroke)
+          : undefined
     const result: Occurrence = {
       kind: "element",
       tag,
@@ -480,7 +502,7 @@ function normalize(
       ...lists,
       ...(data && { path: data }),
       ...(operations && { transforms: operations }),
-      ...(bound ? { strokeWidth: bound.width } : typeof stroke === "number" ? { strokeWidth: stroke } : {}),
+      ...(strokeWidth !== undefined && { strokeWidth }),
       css: { ...external?.css },
       attrs,
       children: [],
@@ -513,13 +535,14 @@ function normalize(
         if (!key) throw new TypeError("Missing definition ID.")
         const docScope = ancestors.filter((ancestor) => docOf(ancestor) !== undefined)
         const existing = definitions.get(key)
-        const digest = JSON.stringify([signature(item), existing ? rules.splice(start) : rules.slice(start)])
         if (existing !== undefined) {
+          existing.digest ??= JSON.stringify([signature(existing.node), existing.rules])
+          const digest = JSON.stringify([signature(item), rules.splice(start)])
           const sameScope =
             existing.scope.length === docScope.length && existing.scope.every((ancestor, i) => ancestor === docScope[i])
           if (digest !== existing.digest || !sameScope) throw new TypeError(`Conflicting definition ${key}.`)
         } else {
-          definitions.set(key, { digest, scope: docScope })
+          definitions.set(key, { node: item, rules: rules.slice(start), scope: docScope })
           const parent = ancestors.at(-1)
           if (parent) definitionParents.set(item, parent)
           collected.splice(position, 0, item)

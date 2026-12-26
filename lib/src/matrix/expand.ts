@@ -1,6 +1,7 @@
 import { resolveStyle, type StyleSchema, type StyleValues } from "./style.js"
 import { canonical, decode, dictionary, list, name, type Decoded } from "../core/codec.js"
 import type { Document, PaintRules } from "../core/index.js"
+import type { Unit } from "../canvas/index.js"
 import {
   define,
   exclusionReason,
@@ -67,12 +68,12 @@ type CollectionDrawing = ((params?: never, options?: never) => Document) &
     profiles: Readonly<Record<string, PaintRules | Readonly<Record<string, unknown>>>>
   }>
 type Single<S extends Schema, A extends StyleSchema = StyleSchema> = { kind?: "cartesian"; drawings?: never } & (
-  | { drawing: ParametricDrawing<S, A>; params?: never; render?: never }
-  | { drawing?: never; params: S; render: Render<S> }
+  | { drawing: ParametricDrawing<S, A>; params?: never; render?: never; unit?: never }
+  | { drawing?: never; params: S; render: Render<S>; unit?: Unit }
 )
 type Group<S extends Schema> = { drawing?: never; render?: never } & (
-  | { kind?: "collection"; params?: never; drawings: Record<string, CollectionDrawing> }
-  | { kind: "assembly"; params: S; drawings: Record<string, Render<S>> }
+  | { kind?: "collection"; params?: never; drawings: Record<string, CollectionDrawing>; unit?: never }
+  | { kind: "assembly"; params: S; drawings: Record<string, Render<S>>; unit?: Unit }
 )
 type ChoicesRow<S extends Schema> = Values<S> & { readonly profile: string | null }
 type Kind = "cartesian" | "collection" | "assembly"
@@ -129,12 +130,15 @@ export function matrix(
     for (const [key, value] of Object.entries(config.drawings)) {
       if (!name(key, "key")) throw new TypeError("Expected a drawing or part key.")
       if (config.kind === "assembly" && typeof value === "function")
-        sources.push([key, define(config.params, {}, [], {}, "mm", (p, _, tools) => value(p, tools))])
+        sources.push([key, define(config.params, {}, [], {}, config.unit ?? "mm", (p, _, tools) => value(p, tools))])
       else if (kind === "collection" && isParametric(value)) sources.push([key, value])
       else throw new TypeError("Invalid Matrix drawing.")
     }
   } else if (config.render)
-    sources.push([null, define(config.params, {}, [], {}, "mm", (p, _, tools) => config.render(p, tools))])
+    sources.push([
+      null,
+      define(config.params, {}, [], {}, config.unit ?? "mm", (p, _, tools) => config.render(p, tools)),
+    ])
   else if (isParametric(config.drawing)) sources.push([null, config.drawing])
   if (!sources.length) throw new TypeError("Expected at least one Drawing.")
   const result: Matrix = Object.freeze({
@@ -152,6 +156,14 @@ export function matrix(
 
 function unique(values: readonly Value[]): Value[] {
   return [...new Map(values.map((value) => [canonical(value), value])).values()]
+}
+
+function freezeValue(value: Value): Value {
+  return Array.isArray(value)
+    ? Object.freeze([...value])
+    : value && typeof value === "object"
+      ? Object.freeze({ ...value })
+      : value
 }
 
 function expand<K extends Record<string, string>>(
@@ -178,17 +190,20 @@ function expand<K extends Record<string, string>>(
   if (kind !== "cartesian") axes[keyName] = { origin: "computed", values: sources.flatMap(([key]) => key ?? []) }
   for (const { key, values, candidates } of entries) {
     if (!name(key, "axis") || key === "drawing" || key === "part") throw new TypeError("Invalid Matrix axis.")
-    const choices = decode(list(parameter), values)
-    function sharedChoices() {
+    const choices = Object.freeze(decode(list(parameter), values).map(freezeValue))
+    const selected = new Set(choices.map(canonical))
+    if (selected.size !== choices.length) throw new TypeError("Duplicate value in axis " + key + ".")
+    function sharedChoices(): readonly Value[] {
       const domains = sources.map(([, item]) => {
+        if (key === "profile") return Object.keys(item.profiles)
         const field = item.params[key]
+        if (field?.kind === "bool") return [true, false]
         return field?.kind === "enum" || field?.kind === "paper" || isNumericParam(field) ? field.choices : undefined
       })
       const rest = domains.slice(1).map((domain) => new Set(domain?.map(canonical)))
       return (domains[0] ?? []).filter((value) => rest.every((domain) => domain.has(canonical(value))))
     }
     const hints = candidates ?? sharedChoices()
-    const selected = new Set(choices.map(canonical))
     const extra = unique(decode(list(parameter), hints)).filter((v) => !selected.has(canonical(v)))
     for (const [, item] of sources) {
       for (const value of [...choices, ...extra]) {
@@ -203,6 +218,13 @@ function expand<K extends Record<string, string>>(
 
   const rules = typeof config.rules === "function" ? config.rules(rule) : (config.rules ?? [])
   if (new Set(rules.map(({ id }) => id)).size !== rules.length) throw new TypeError("Duplicate Rule ID.")
+  const canonicalWhens = rules.map(({ when }) => {
+    if (when === undefined || typeof when === "function") return undefined
+    if (typeof when !== "object" || when === null || Array.isArray(when)) throw new TypeError("Invalid Rule condition.")
+    return Object.entries(when)
+      .filter((entry): entry is [string, Value | null] => entry[1] !== undefined)
+      .map(([k, v]) => [k, canonical(v)] as const)
+  })
   const reports = rules.map(({ id, title, intent }) => ({
     id,
     ...(title && { title }),
@@ -221,17 +243,20 @@ function expand<K extends Record<string, string>>(
   const excludedRows: ExcludedRow[] = []
   const cells: Cell[] = []
   const ids = new Set<string>()
-  const computed = new Map<string, Value[]>()
+  const computed = new Map<string, Map<string, Value>>()
   for (const [key, item] of sources) {
     function derive(params: Params, profile: string | null): Row & K {
       if (profile !== null && !Object.hasOwn(item.profiles, profile)) throw new TypeError("Unknown Matrix Profile.")
       const row = Object.freeze({ ...params, profile, ...identity(key ?? "") })
       if (!config.derive) return row
       const fields = decode(dictionary(parameter), config.derive(row))
-      for (const field of Object.keys(fields))
+      const frozen: Record<string, Value> = Object.create(null)
+      for (const [field, val] of Object.entries(fields)) {
         if (reserved.includes(field) || Object.hasOwn(params, field))
           throw new TypeError("Conflicting axis " + field + ".")
-      return Object.freeze({ ...row, ...fields })
+        frozen[field] = freezeValue(val)
+      }
+      return Object.freeze({ ...row, ...frozen })
     }
     for (let i = 0; i < count / sources.length; i++) {
       let stride = count / sources.length
@@ -259,22 +284,21 @@ function expand<K extends Record<string, string>>(
       ids.add(id)
       for (const [field, value] of Object.entries(row)) {
         if (value === null || reserved.includes(field) || Object.hasOwn(params, field)) continue
-        const values = computed.get(field) ?? []
-        values.push(value)
-        computed.set(field, values)
+        let values = computed.get(field)
+        if (!values) computed.set(field, (values = new Map()))
+        const keyDigest = canonical(value)
+        if (!values.has(keyDigest)) values.set(keyDigest, value)
       }
       const matches = rules.filter(({ when }, index) => {
+        const expected = canonicalWhens[index]
         const match =
-          !when ||
-          (typeof when === "function"
-            ? when(row)
-            : Object.entries(when).every(
-                ([k, v]) =>
-                  Object.hasOwn(row, k) &&
-                  row[k] !== undefined &&
-                  v !== undefined &&
-                  canonical(row[k]) === canonical(v),
-              ))
+          when === undefined
+            ? true
+            : typeof when === "function"
+              ? when(row)
+              : (expected?.every(
+                  ([k, v]) => Object.hasOwn(row, k) && row[k] !== undefined && canonical(row[k]) === v,
+                ) ?? false)
         if (match) reports[index]?.targets.push(id)
         return match
       })
@@ -338,7 +362,7 @@ function expand<K extends Record<string, string>>(
     }
   }
   if (!cells.length) throw new TypeError("All Matrix cells are excluded.")
-  for (const [field, values] of computed) axes[field] = { origin: "computed", values: unique(values) }
+  for (const [field, values] of computed) axes[field] = { origin: "computed", values: [...values.values()] }
   return {
     kind,
     limit,
@@ -359,5 +383,8 @@ function expand<K extends Record<string, string>>(
 }
 
 function matchesFields(row: Row, pairs: readonly [string, Value | null][]): boolean {
-  return pairs.every(([k, v]) => Object.hasOwn(row, k) && row[k] !== undefined && canonical(row[k]) === canonical(v))
+  return pairs.every(
+    ([k, v]) =>
+      v === undefined || (Object.hasOwn(row, k) && row[k] !== undefined && canonical(row[k]) === canonical(v)),
+  )
 }

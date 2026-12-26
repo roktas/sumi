@@ -1,4 +1,4 @@
-import type { Decoded, JSONValue } from "../core/codec.js"
+import { name, type Decoded, type JSONValue } from "../core/codec.js"
 import type { PaintRules } from "../core/index.js"
 import type { Scene } from "../scene/index.js"
 import type { Schema, Values } from "./param.js"
@@ -46,6 +46,8 @@ export type SceneCheck<P = Values<Schema>> = Declaration &
     run(input: Inspection<P>): Result
   }
 export function inputCheck<P>(id: string, title: string, evaluate: (params: P) => Result) {
+  if (!name(id, "id") || !name(title, "title") || typeof evaluate !== "function")
+    throw new TypeError("Invalid input Check.")
   return Object.freeze({
     id,
     title,

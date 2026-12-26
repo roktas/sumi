@@ -46,6 +46,7 @@ export type Mark = {
   scale: number | undefined
   shape: Shape | undefined
   ellipse: Ellipse | undefined
+  roundedRect?: (Rect & { rx: number; ry: number }) | undefined
   paint: ComputedPaint
   filled: boolean
   width: number
@@ -126,7 +127,7 @@ function pieces(line: Line, id: string, box: Rect, sections: ReturnType<typeof c
   }))
 }
 
-function runs({ path, map, shape, ellipse, scale, clip }: Mark): Run[] | undefined {
+function runs({ path, map, shape, ellipse, roundedRect, scale, clip }: Mark): Run[] | undefined {
   const [a, b, c, d] = map
   const direction = a * d - b * c < 0 ? -1 : 1
   if (path) {
@@ -230,6 +231,52 @@ function runs({ path, map, shape, ellipse, scale, clip }: Mark): Run[] | undefin
       },
     }
     return [{ edges: [edge], closed: true }]
+  }
+  if (roundedRect) {
+    const { x, y, width: w, height: h, rx, ry } = roundedRect
+    const left = x + rx,
+      right = x + w - rx,
+      top = y + ry,
+      bottom = y + h - ry
+    const arc: Arc = { kind: "arc", rx, ry, angle: 0, large: false, sweep: true }
+    const error = 0.001 / 8
+    const edges: Edge[] = []
+    function pushLine(from: Point, to: Point) {
+      const line = { from: apply(map, from), to: apply(map, to) }
+      if (line.from.x !== line.to.x || line.from.y !== line.to.y) edges.push(line)
+    }
+    function pushArc(from: Point, to: Point) {
+      const line = { from: apply(map, from), to: apply(map, to) }
+      const id = key(line, arc, map)
+      if (rx === ry && scale) {
+        const { span, u, center } = arcAxes(from, to, arc, map)
+        const radius = hypot(u.x, u.y)
+        edges.push({
+          ...line,
+          curve: { key: id, length: Math.abs(span) * radius, circle: { center, radius, span: direction * span } },
+        })
+      } else if (typeof clip === "object") {
+        edges.push(...pieces(line, id, clip, clipArc(line, arcRadians(from, to, arc, map), clip, error)))
+      } else {
+        edges.push({
+          ...line,
+          curve: {
+            length: curveLength(from, to, arc, error, map),
+            key: id,
+            trace: (limit, append) => traceCurve({ from, to }, arc, map, limit, append),
+          },
+        })
+      }
+    }
+    pushLine({ x: left, y }, { x: right, y })
+    pushArc({ x: right, y }, { x: x + w, y: top })
+    pushLine({ x: x + w, y: top }, { x: x + w, y: bottom })
+    pushArc({ x: x + w, y: bottom }, { x: right, y: y + h })
+    pushLine({ x: right, y: y + h }, { x: left, y: y + h })
+    pushArc({ x: left, y: y + h }, { x, y: bottom })
+    pushLine({ x, y: bottom }, { x, y: top })
+    pushArc({ x, y: top }, { x: left, y })
+    return [{ edges, closed: true, tolerance: 0.001 }]
   }
   if (shape && "edges" in shape) return [shape]
 }

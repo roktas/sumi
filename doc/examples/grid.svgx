@@ -4,7 +4,8 @@ const side = 20
 
 SVG(
   {
-    size: [cols * side, rows * side],
+    size: [cols * side + 1, rows * side + 1],
+    origin: [-0.5, -0.5],
     unit: "px",
     params: {},
     style: {

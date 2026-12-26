@@ -100,7 +100,7 @@ test("MCP validates schema bounds and accepts a/b and locks", (t) => {
   assert.equal(bad.diagnostics[0].code, "invalid-flag")
 })
 
-test("MCP inspect exposes inputs and excluded reasons (X14, X16)", async (t) => {
+test("MCP inspect exposes inputs and excluded reasons", async (t) => {
   const { cwd, write } = setup(t)
   write(
     "pair.svgx",
@@ -212,4 +212,117 @@ test("VS Code adapter resolves cli/svgx/tools.js and handles CRLF output", () =>
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
+})
+
+test("MCP inspect excluded decodes JSON edits, guards drawing on cartesian matrices, and union-validates collection schemas", async (t) => {
+  const { cwd, write } = setup(t)
+  write(
+    "cartesian.svgx",
+    `const d = SVG({
+      size: 20,
+      params: { a: choice("x", "y") },
+    }, () => <rect width={5} height={5} />)
+    matrix({ drawing: d, axes: { a: ["x", "y"] } })`,
+  )
+  write(
+    "collection.svgx",
+    `const one = SVG({
+      size: 20,
+      params: { size: choice("s", "m") },
+      exclude: (p) => (p.size === "m" ? "No medium one." : false),
+    }, () => <rect width={5} height={5} />)
+    const two = SVG({
+      size: 20,
+      params: { size: choice("l", "xl") },
+    }, () => <rect width={8} height={8} />)
+    matrix({ drawings: { one, two } })`,
+  )
+  const child = spawn(process.execPath, [resolve(pkg.bin.sumi), "mcp"], { cwd, stdio: ["pipe", "pipe", "pipe"] })
+  const lines = createInterface({ input: child.stdout })
+  const replies = new Map<
+    number,
+    {
+      result: {
+        structuredContent: { exitCode: number; result?: Record<string, unknown>; diagnostics?: { code: string }[] }
+      }
+    }
+  >()
+  lines.on("line", (line) => {
+    const frame = JSON.parse(line)
+    if (typeof frame.id === "number") replies.set(frame.id, frame)
+  })
+  const send = (frame: object) => child.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...frame }) + "\n")
+  send({
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "t", version: "1" } },
+  })
+  send({ method: "notifications/initialized" })
+  send({
+    id: 2,
+    method: "tools/call",
+    params: { name: "inspect", arguments: { input: "cartesian.svgx", query: "excluded", set: { drawing: "d" } } },
+  })
+  send({
+    id: 3,
+    method: "tools/call",
+    params: {
+      name: "inspect",
+      arguments: { input: "collection.svgx", query: "excluded", set: { drawing: "one", size: "l" } },
+    },
+  })
+  send({
+    id: 4,
+    method: "tools/call",
+    params: {
+      name: "inspect",
+      arguments: { input: "collection.svgx", query: "excluded", set: { drawing: "one" } },
+    },
+  })
+  while (!replies.has(2) || !replies.has(3) || !replies.has(4)) await once(lines, "line")
+  child.stdin.end()
+  lines.close()
+  await once(child, "close")
+
+  const rejected = replies.get(2)?.result.structuredContent
+  assert.ok(rejected)
+  assert.equal(rejected.exitCode, 2)
+  assert.equal(rejected.diagnostics?.[0]?.code, "invalid-input")
+
+  const accepted = replies.get(3)?.result.structuredContent
+  assert.ok(accepted)
+  assert.equal(accepted.exitCode, 0)
+  assert.deepEqual(accepted.result?.included, [])
+
+  const decoded = replies.get(4)?.result.structuredContent
+  assert.ok(decoded)
+  assert.equal(decoded.exitCode, 0)
+  assert.ok(Array.isArray(decoded.result?.included))
+  assert.equal(decoded.result.included.length, 1)
+})
+
+test("grid example passes verify --policy print", (t) => {
+  const { run } = setup(t)
+  const result = run("verify", resolve("doc/examples/grid.svgx"), "--policy", "print")
+  assert.equal(result.status, 0, result.stderr || result.stdout)
+})
+
+test("unsupported-version is reported for sumi.baseline/2, sumi.scene/2, and sumi.checks/2", (t) => {
+  const { run, write } = setup(t)
+  write("box.svgx", "<SVG size={10}><rect width={4} height={4} /></SVG>")
+  write("basev2.json", JSON.stringify({ schemaVersion: "sumi.baseline/2" }))
+  write("scenev2.json", JSON.stringify({ schemaVersion: "sumi.scene/2" }))
+  write("checksv2.json", JSON.stringify({ schemaVersion: "sumi.checks/2", checks: [] }))
+
+  const baseDiff = run("diff", "box.svgx", "--baseline", "basev2.json")
+  assert.equal(baseDiff.status, 2)
+  assert.equal(JSON.parse(baseDiff.stdout).diagnostics[0].code, "unsupported-version")
+
+  const sceneDiff = run("diff", "box.svgx", "--baseline", "scenev2.json")
+  assert.equal(sceneDiff.status, 2)
+  assert.equal(JSON.parse(sceneDiff.stdout).diagnostics[0].code, "unsupported-version")
+
+  const checksVerify = run("verify", "box.svgx", "--checks", "checksv2.json")
+  assert.equal(checksVerify.status, 2)
+  assert.equal(JSON.parse(checksVerify.stdout).diagnostics[0].code, "unsupported-version")
 })

@@ -94,9 +94,12 @@ Bun.plugin({
       const files = locals.get(importer)
       if (!files) return
       if (/^file:/i.test(path)) path = fileURLToPath(path)
-      else if (!/^(?:\.\.?\/|\/)/.test(path)) {
-        if (!historical(importer) || Object.hasOwn(modules, path) || isBuiltin(path)) return
-        path = Bun.resolveSync(path, dirname(importer))
+      else {
+        path = specifier(importer, path)
+        if (!/^(?:\.\.?\/|\/)/.test(path)) {
+          if (!historical(importer) || Object.hasOwn(modules, path) || isBuiltin(path)) return
+          path = Bun.resolveSync(path, dirname(importer))
+        }
       }
       const file = dependency(importer, absolute(dirname(importer), path))
       locals.set(file, files)

@@ -108,7 +108,7 @@ const tools = [
     "Render a Drawing, saved Variant or Matrix.",
     {
       ...selection,
-      format: { type: "string", enum: ["svg", "png"] },
+      format: { type: "string", enum: ["svg", "png", "pdf"] },
       proof: toggle,
       paper: { type: "string", enum: paperNames },
       crop: string,
@@ -144,6 +144,13 @@ const tools = [
     [["input"]],
   ),
 ]
+
+function hasNul(value: unknown): boolean {
+  if (typeof value === "string") return value.includes("\0")
+  if (Array.isArray(value)) return value.some(hasNul)
+  if (object(value)) return Object.entries(value).some(([k, v]) => k.includes("\0") || hasNul(v))
+  return false
+}
 
 function args(tool: (typeof tools)[number], values: RecordValue): string[] {
   function invalid(): never {
@@ -191,8 +198,9 @@ function args(tool: (typeof tools)[number], values: RecordValue): string[] {
         if (!object(value)) invalid()
         for (const [param, item] of Object.entries(value)) {
           if (!param || /[=\0]/.test(param) || item === null || (key === "style" && typeof item === "object")) invalid()
+          if (hasNul(item)) invalid()
           const serialized = JSON.stringify(item)
-          if (serialized === undefined || serialized.includes("\\u0000")) invalid()
+          if (serialized === undefined) invalid()
           flags.push("--" + key + "=" + param + "=" + serialized)
         }
     }
@@ -231,24 +239,31 @@ async function execute(name: string, argv: string[], signal: AbortSignal) {
   const chunks: Buffer[] = []
   let bytes = 0
   let force: ReturnType<typeof setTimeout> | undefined
-  function cancel() {
+  let reason: "cancelled" | "timeout" | "limit" | undefined
+  function cancel(why: "cancelled" | "timeout" | "limit") {
     if (force) return
+    reason = why
     child.kill()
     force = setTimeout(() => child.kill("SIGKILL"), 1000)
   }
-  signal.addEventListener("abort", cancel, { once: true })
-  const timeout = setTimeout(cancel, 120_000)
+  const onAbort = () => cancel("cancelled")
+  signal.addEventListener("abort", onAbort, { once: true })
+  const timeout = setTimeout(() => cancel("timeout"), 120_000)
   child.stdout.on("data", (chunk: Buffer) => {
     bytes += chunk.length
-    if (bytes > 256 * 1024 * 1024) cancel()
+    if (bytes > 256 * 1024 * 1024) cancel("limit")
     else chunks.push(chunk)
   })
   const [code] = await done.finally(() => {
-    signal.removeEventListener("abort", cancel)
+    signal.removeEventListener("abort", onAbort)
     clearTimeout(timeout)
     clearTimeout(force)
   })
-  if (code === null) throw new Error("CLI process stopped before a complete response.")
+  if (code === null) {
+    if (reason === "timeout") throw new Error("CLI process timed out.")
+    if (reason === "limit") throw new Error("CLI output limit exceeded.")
+    throw new Error("CLI process stopped before a complete response.")
+  }
   const result: unknown = JSON.parse(Buffer.concat(chunks).toString())
   if (!object(result) || result.command !== name || result.exitCode !== code) throw new Error("Invalid CLI response.")
   return result
@@ -280,68 +295,79 @@ export async function serve(version: string) {
   const calls = new Map<unknown, AbortController>()
   let pending = Promise.resolve()
   let phase: "new" | "starting" | "ready" = "new"
-  for await (const line of lines) {
-    if (!line.trim()) continue
-    let frame: unknown
-    try {
-      frame = JSON.parse(line)
-    } catch {
-      console.log(JSON.stringify({ jsonrpc: "2.0", id: null, ...error(-32700, "Parse error.") }))
-      continue
-    }
-    if (
-      !object(frame) ||
-      frame.jsonrpc !== "2.0" ||
-      typeof frame.method !== "string" ||
-      ("id" in frame && typeof frame.id !== "string" && !Number.isSafeInteger(frame.id))
-    ) {
-      console.log(JSON.stringify({ jsonrpc: "2.0", id: null, ...error(-32600, "Invalid request.") }))
-      continue
-    }
-    const { id, method, params } = frame
-    if (!("id" in frame)) {
-      if (method === "notifications/initialized" && phase === "starting") phase = "ready"
-      if (method === "notifications/cancelled" && object(params)) calls.get(params.requestId)?.abort()
-      continue
-    }
-    function reply(result: object) {
-      console.log(JSON.stringify({ jsonrpc: "2.0", id, ...result }))
-    }
-    if (method === "ping") reply({ result: {} })
-    else if (method === "initialize") {
-      if (
-        phase !== "new" ||
-        !object(params) ||
-        typeof params.protocolVersion !== "string" ||
-        !object(params.capabilities) ||
-        !object(params.clientInfo) ||
-        typeof params.clientInfo.name !== "string" ||
-        typeof params.clientInfo.version !== "string"
-      ) {
-        reply(error(-32602, "Invalid initialization."))
+  function shutdown() {
+    for (const controller of calls.values()) controller.abort()
+    lines.close()
+  }
+  process.on("SIGINT", shutdown)
+  process.on("SIGTERM", shutdown)
+  try {
+    for await (const line of lines) {
+      if (!line.trim()) continue
+      let frame: unknown
+      try {
+        frame = JSON.parse(line)
+      } catch {
+        console.log(JSON.stringify({ jsonrpc: "2.0", id: null, ...error(-32700, "Parse error.") }))
         continue
       }
-      const protocolVersion = params.protocolVersion === "2025-06-18" ? params.protocolVersion : "2025-11-25"
-      phase = "starting"
-      reply({ result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "sumi", version } } })
-    } else if (phase !== "ready") reply(error(-32600, "Initialize the session first."))
-    else if (method === "tools/list") reply({ result: { tools } })
-    else if (method !== "tools/call") reply(error(-32601, "Method not found."))
-    else if (calls.has(id)) reply(error(-32600, "Duplicate request ID."))
-    else {
-      // Read cancellation notifications while tool calls run in request order.
-      const controller = new AbortController()
-      calls.set(id, controller)
-      pending = pending.then(async () => {
-        const { signal } = controller
-        if (!signal.aborted) {
-          const result = await call(params, signal)
-          if (!signal.aborted) reply(result)
+      if (
+        !object(frame) ||
+        frame.jsonrpc !== "2.0" ||
+        typeof frame.method !== "string" ||
+        ("id" in frame && typeof frame.id !== "string" && !Number.isSafeInteger(frame.id))
+      ) {
+        console.log(JSON.stringify({ jsonrpc: "2.0", id: null, ...error(-32600, "Invalid request.") }))
+        continue
+      }
+      const { id, method, params } = frame
+      if (!("id" in frame)) {
+        if (method === "notifications/initialized" && phase === "starting") phase = "ready"
+        if (method === "notifications/cancelled" && object(params)) calls.get(params.requestId)?.abort()
+        continue
+      }
+      function reply(result: object) {
+        console.log(JSON.stringify({ jsonrpc: "2.0", id, ...result }))
+      }
+      if (method === "ping") reply({ result: {} })
+      else if (method === "initialize") {
+        if (
+          phase !== "new" ||
+          !object(params) ||
+          typeof params.protocolVersion !== "string" ||
+          !object(params.capabilities) ||
+          !object(params.clientInfo) ||
+          typeof params.clientInfo.name !== "string" ||
+          typeof params.clientInfo.version !== "string"
+        ) {
+          reply(error(-32602, "Invalid initialization."))
+          continue
         }
-        calls.delete(id)
-      })
+        const protocolVersion = params.protocolVersion === "2025-06-18" ? params.protocolVersion : "2025-11-25"
+        phase = "starting"
+        reply({ result: { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: "sumi", version } } })
+      } else if (phase !== "ready") reply(error(-32600, "Initialize the session first."))
+      else if (method === "tools/list") reply({ result: { tools } })
+      else if (method !== "tools/call") reply(error(-32601, "Method not found."))
+      else if (calls.has(id)) reply(error(-32600, "Duplicate request ID."))
+      else {
+        // Read cancellation notifications while tool calls run in request order.
+        const controller = new AbortController()
+        calls.set(id, controller)
+        pending = pending.then(async () => {
+          const { signal } = controller
+          if (!signal.aborted) {
+            const result = await call(params, signal)
+            if (!signal.aborted) reply(result)
+          }
+          calls.delete(id)
+        })
+      }
     }
+  } finally {
+    process.off("SIGINT", shutdown)
+    process.off("SIGTERM", shutdown)
+    for (const controller of calls.values()) controller.abort()
+    await pending
   }
-  for (const controller of calls.values()) controller.abort()
-  await pending
 }

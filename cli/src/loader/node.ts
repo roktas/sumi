@@ -19,7 +19,7 @@ function loadOptional<T>(name: string, purpose: string): T {
   }
 }
 
-export function register(entry?: string, files: Sources = new Map()) {
+export function register(entry?: string, files?: Sources) {
   const modules = new Set(entry ? [pathToFileURL(entry).href] : [])
   return registerHooks({
     resolve(name, context, next) {
@@ -44,11 +44,12 @@ export function register(entry?: string, files: Sources = new Map()) {
     },
     load(url, context, next) {
       if (!modules.has(url)) {
-        if (entry || !url.startsWith("file:") || !/\.(?:tsx|svgx)$/i.test(url)) return next(url, context)
+        if (entry || !url.startsWith("file:") || url.includes("/node_modules/") || !/\.(?:tsx|svgx)$/i.test(url))
+          return next(url, context)
         modules.add(url)
       }
       const path = fileURLToPath(url)
-      const code = source(path, files)
+      const code = source(path, entry ? files : undefined)
       const ext = extname(path).toLowerCase()
       if (ext === ".svg")
         return { source: "export default " + JSON.stringify(code), format: "module", shortCircuit: true }

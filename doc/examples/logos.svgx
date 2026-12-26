@@ -11,7 +11,7 @@ const diagonals = [0.8, 0.86, 0.92, 0.97, 1]
 
 SVG(
   {
-    size: [cols * pitch, rows * pitch + gap],
+    size: [cols * pitch + gap, rows * pitch + gap],
     unit: "px",
     params: {},
     ...palette,

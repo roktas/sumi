@@ -174,7 +174,7 @@ test("Discrete lengths, linked inputs and named Style edits survive resolution",
   assert.equal(c.row.height, 30)
 })
 
-test("Exclusion reasons propagate through direct calls, resolve, and expansion.explain (X16)", () => {
+test("Exclusion reasons propagate through direct calls, resolve, and expansion.explain", () => {
   const drawing = SVG(
     {
       size: 20,

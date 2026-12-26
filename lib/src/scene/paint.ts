@@ -3,20 +3,41 @@ import { colors } from "../core/color.js"
 import type { Occurrence, PreRender } from "../core/index.js"
 import { styleProperties } from "#vocabulary"
 export type ComputedPaint = Record<string, string>
-function alpha(color: string): number | undefined {
+export function parseAlpha(color: string): number | undefined {
   if (color === "none" || color === "transparent") return 0
   if (/^#[\da-f]{4}$/.test(color)) return parseInt(color.slice(-1), 16) / 15
   if (/^#[\da-f]{8}$/.test(color)) return parseInt(color.slice(-2), 16) / 255
   if (color === "inherit" || color === "currentcolor" || color === "initial" || color === "unset" || color === "revert")
     return
   if (Object.hasOwn(colors, color) || /^#(?:[\da-f]{3}|[\da-f]{6})$/.test(color)) return 1
-  const body = /^(?:rgba?|hsla?)\(([^()]*)\)$/.exec(color)?.[1]
+  const fn = /^(rgb|hsl)a?\(([^()]+)\)$/.exec(color)
+  const body = fn?.[2]?.trim()
   if (!body) return
-  const values = body.split(/[,/]/)
-  const value = body.includes("/") ? values.at(-1) : values[3]
+  const comma = body.includes(",")
+  const [channels, alphaPart, extra] = body.split("/")
+  if (extra !== undefined) return
+  const parts = comma ? body.split(",").map((s) => s.trim()) : (channels?.trim().split(/\s+/) ?? [])
+  if (alphaPart !== undefined && !comma) parts.push(alphaPart.trim())
+  if (parts.length !== 3 && parts.length !== 4) return
+  if (!parts.every((v) => /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)%?$/.test(v) && Number.isFinite(parseFloat(v)))) return
+  if (!comma && parts.length !== (alphaPart === undefined ? 3 : 4)) return
+  const value = parts[3]
   if (value === undefined) return 1
   const n = parseFloat(value)
-  if (Number.isFinite(n)) return value.trimEnd().endsWith("%") ? n / 100 : n
+  if (Number.isFinite(n)) return value.endsWith("%") ? n / 100 : n
+}
+
+export function hasVisibleFilter(value: string | undefined): boolean {
+  if (!value || value === "none") return false
+  const alpha =
+    /^drop-shadow\(-?(?:\d+(?:\.\d+)?|\.\d+)px -?(?:\d+(?:\.\d+)?|\.\d+)px (?:\d+(?:\.\d+)?|\.\d+)px rgba\([^,)]*,[^,)]*,[^,)]*,\s*([^,\s)]+)\)\)$/.exec(
+      value,
+    )?.[1]
+  if (alpha !== undefined) {
+    const parsed = Number(alpha)
+    if (Number.isFinite(parsed) && parsed <= 0) return false
+  }
+  return true
 }
 
 export type PaintCoverage =
@@ -93,7 +114,7 @@ export function coverage(
     const alphas: (number | undefined)[] = stops.map((stop) => {
       const stopPaint = appearance(stop, gradPaint)
       const rawColor = (stopPaint["stop-color"] ?? "black").toLowerCase()
-      const colorAlpha = alpha(rawColor === "currentcolor" ? (stopPaint.color ?? "black").toLowerCase() : rawColor)
+      const colorAlpha = parseAlpha(rawColor === "currentcolor" ? (stopPaint.color ?? "black").toLowerCase() : rawColor)
       const rawOp = stopPaint["stop-opacity"]
       const stopOp = rawOp === undefined ? 1 : Number(rawOp)
       if (!Number.isFinite(stopOp)) return undefined
@@ -109,7 +130,7 @@ export function coverage(
   if (server.tag === "pattern") {
     const w = patternDimension(server, "width", tree)
     const h = patternDimension(server, "height", tree)
-    if ((w !== undefined && parseFloat(w) <= 0) || (h !== undefined && parseFloat(h) <= 0)) return { kind: "empty" }
+    if (w === undefined || h === undefined || parseFloat(w) <= 0 || parseFloat(h) <= 0) return { kind: "empty" }
     if (!hasPatternContent(server, tree, new Set())) return { kind: "empty" }
     return { kind: "uncertain" }
   }
@@ -124,7 +145,7 @@ export function opacity(paint: ComputedPaint, channel: "fill" | "stroke"): numbe
   if (!Number.isFinite(amount)) return
   if (amount <= 0) return 0
   const lower = color.toLowerCase()
-  const value = alpha(lower === "currentcolor" ? (paint.color ?? "black").toLowerCase() : lower)
+  const value = parseAlpha(lower === "currentcolor" ? (paint.color ?? "black").toLowerCase() : lower)
   if (value !== undefined) return clamp(value, 0, 1) * Math.min(1, amount)
 }
 
@@ -147,6 +168,7 @@ export function appearance(node: Occurrence, parent: ComputedPaint): ComputedPai
     parent.overflow !== undefined ||
     parent.mask !== undefined ||
     parent["clip-path"] !== undefined ||
+    parent.filter !== undefined ||
     parent["stop-color"] !== undefined ||
     parent["stop-opacity"] !== undefined
   ) {
@@ -156,6 +178,7 @@ export function appearance(node: Occurrence, parent: ComputedPaint): ComputedPai
       overflow: _overflow,
       mask: _mask,
       "clip-path": _clip,
+      filter: _filter,
       "stop-color": _stopColor,
       "stop-opacity": _stopOpacity,
       ...inherited
@@ -165,10 +188,15 @@ export function appearance(node: Occurrence, parent: ComputedPaint): ComputedPai
   for (const key in node.attrs) {
     if (!styleProperties.has(key) || key === "mask" || key === "clip-path" || !Object.hasOwn(node.attrs, key)) continue
     const value = node.attrs[key]
-    if (value === undefined) continue
+    if (value === undefined || (value === "inherit" && parent[key] !== undefined)) continue
     result ??= { ...parent }
     result[key] = value
   }
-  if (Object.keys(node.css).length) return Object.assign(result ?? { ...parent }, node.css)
+  if (Object.keys(node.css).length) {
+    const target = (result ??= { ...parent })
+    for (const [key, value] of Object.entries(node.css)) {
+      if (value !== "inherit" || parent[key] === undefined) target[key] = value
+    }
+  }
   return result ?? parent
 }

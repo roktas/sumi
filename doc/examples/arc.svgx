@@ -22,7 +22,6 @@ const short = start.arc(to, remainder)
 SVG(
   {
     size: [150, 100],
-    "shape-rendering": "crispEdges",
     params: {},
     style: {
       ink: color("purple"),

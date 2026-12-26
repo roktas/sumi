@@ -44,7 +44,12 @@ export function sheet({
   const box = viewBox === undefined ? undefined : list(viewBox, 16).values
   if (box && (box.length !== 4 || !(Number(box[2]) > 0 && Number(box[3]) > 0))) throw new RangeError("Invalid viewBox.")
   if (canvas) return canvas
-  const preset = typeof paper === "string" ? (Object.hasOwn(Paper, paper) ? Paper[paper] : undefined) : paper
+  const preset =
+    typeof paper === "string"
+      ? Object.prototype.propertyIsEnumerable.call(Paper, paper)
+        ? Paper[paper]
+        : undefined
+      : paper
   if (paper !== undefined && (!preset || (unit !== undefined && unit !== preset.unit)))
     throw new TypeError("Invalid Paper or unit.")
   if (size !== undefined && typeof size !== "number" && (!Array.isArray(size) || size.length !== 2))

@@ -10,7 +10,7 @@ import type {
   SceneCheck,
 } from "../matrix/check.js"
 import { patch } from "../matrix/schema.js"
-import { declaration } from "./policy.js"
+import { check, declaration, isPolicy } from "./policy.js"
 
 const measurement: Guard<number | readonly number[]> = (value, path): value is number | readonly number[] =>
   finite(value, path) || list(finite)(value, path)
@@ -55,7 +55,14 @@ export function verify(
     checks?: readonly SceneCheck[]
   } = {},
 ): Report {
-  const active: Check[] = [...checks, ...(policy?.checks ?? [])]
+  if (policy !== undefined && !isPolicy(policy)) throw new TypeError("Expected a Policy.")
+  if (!Array.isArray(checks)) throw new TypeError("Expected an array of Checks.")
+  const checked = checks.map((item) => {
+    const entry = check(item)
+    if (entry.scope !== "scene") throw new TypeError("Expected a scene Check.")
+    return entry
+  })
+  const active: Check[] = [...checked, ...(policy?.checks ?? [])]
   const ids = new Set<string>()
   for (const { id } of active) {
     if (ids.has(id)) throw new TypeError("Duplicate Check " + id + ".")
@@ -77,6 +84,7 @@ export function verify(
 }
 
 export function verifySet(cells: readonly CellInspection[], policy: Policy): Finding[] {
+  if (!isPolicy(policy)) throw new TypeError("Expected a Policy.")
   if (!cells.length || new Set(cells.map((cell) => cell.variantId)).size !== cells.length)
     throw new TypeError("Expected distinct Matrix cells.")
   const inputs = Object.freeze(cells.map((cell) => Object.freeze({ ...cell })))

@@ -456,7 +456,7 @@ test("Inspect reads literal file documentation without executing code and resolv
   assert.equal(run("inspect", "sheet.svg", "doc(#missing)").status, 2)
 })
 
-test("Inspect exposes inputs, traces exact keys, and explains excluded rows (X14, X15, X16)", (t) => {
+test("Inspect exposes inputs, traces exact keys, and explains excluded rows", (t) => {
   const { run, write } = setup(t)
   const crown = resolve("etc/agents/skills/sumi/examples/crown.svgx")
   const brief = JSON.parse(run("inspect", crown, "brief").stdout).result
@@ -501,7 +501,7 @@ test("Inspect exposes inputs, traces exact keys, and explains excluded rows (X14
   assert.equal(presetInputs.style.ink.value, "#0000ff")
 })
 
-test("Examples and skill regressions cover source traces, sequence diffs, marks, clipping, and needle checks (X06, X08, X09, X10, X11)", (t) => {
+test("Examples and skill regressions cover source traces, sequence diffs, marks, clipping, and needle checks", (t) => {
   const { run, write } = setup(t)
 
   const archesUse = JSON.parse(run("inspect", resolve("doc/examples/arches.svgx"), "trace(#model-1-1)").stdout).result

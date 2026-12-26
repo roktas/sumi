@@ -36,16 +36,24 @@ function script(path: string): boolean {
   }
 }
 
-export function preflight(path: string, overwrite: boolean, files: Sources): void {
+export function sourceIds(files: Sources): ReadonlySet<string> {
+  const ids = new Set<string>()
+  for (const file of files.keys()) {
+    const { dev, ino } = statSync(file, { bigint: true })
+    ids.add(`${dev}:${ino}`)
+  }
+  return ids
+}
+
+export function preflight(path: string, overwrite: boolean, files: Sources, known?: ReadonlySet<string>): void {
   try {
-    const dest = lstatSync(path, { throwIfNoEntry: false })
+    if (!statSync(dirname(path)).isDirectory()) throw new Failure("output-error", "Expected an output directory.", 6)
+    const dest = lstatSync(path, { throwIfNoEntry: false, bigint: true })
     if (dest) {
       if (!dest.isFile() || files.has(realpathSync(path)) || script(path))
         throw new Failure("output-error", "Cannot replace this destination.", 6)
-      for (const file of files.keys()) {
-        const { dev, ino } = statSync(file)
-        if (dev === dest.dev && ino === dest.ino) throw new Failure("output-error", "Cannot replace a source file.", 6)
-      }
+      const ids = known ?? sourceIds(files)
+      if (ids.has(`${dest.dev}:${dest.ino}`)) throw new Failure("output-error", "Cannot replace a source file.", 6)
       if (!overwrite) throw new Failure("output-exists", "The output file already exists.", 6)
     }
   } catch (error) {
@@ -56,20 +64,27 @@ export function preflight(path: string, overwrite: boolean, files: Sources): voi
 
 export function install(path: string, content: string | Uint8Array, overwrite: boolean, files: Sources): void {
   preflight(path, overwrite, files)
+  let temp: string | undefined
+  function cleanup(signal: NodeJS.Signals) {
+    if (temp) rmSync(temp, { recursive: true, force: true })
+    process.kill(process.pid, signal)
+  }
+  process.once("SIGINT", cleanup)
+  process.once("SIGTERM", cleanup)
   try {
-    const temp = mkdtempSync(join(dirname(path), ".sumi-"))
-    try {
-      const artifact = join(temp, "artifact")
-      writeFileSync(artifact, content, { flush: true })
-      if (overwrite) renameSync(artifact, path)
-      else linkSync(artifact, path)
-    } finally {
-      rmSync(temp, { recursive: true, force: true })
-    }
+    temp = mkdtempSync(join(dirname(path), ".sumi-"))
+    const artifact = join(temp, "artifact")
+    writeFileSync(artifact, content, { flush: true })
+    if (overwrite) renameSync(artifact, path)
+    else linkSync(artifact, path)
   } catch (error) {
     if (error instanceof Failure) throw error
     const exists = error instanceof Error && "code" in error && error.code === "EEXIST"
     throw new Failure(exists ? "output-exists" : "output-error", detail(error), 6)
+  } finally {
+    process.off("SIGINT", cleanup)
+    process.off("SIGTERM", cleanup)
+    if (temp) rmSync(temp, { recursive: true, force: true })
   }
 }
 

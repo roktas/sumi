@@ -17,9 +17,14 @@ import { combine } from "../matrix/patch.js"
 import { distinct, location, point, positive, scope, validateScope, type Scope } from "./scope.js"
 
 type Patch = Decoded<typeof patch>
-const edit: Guard<Patch> = (value, path): value is Patch => {
-  if (!patch(value, path)) return false
-  if (value.rules) validatePaintRules(value.rules, 100)
+const edit: Guard<Patch> = (value, path, diagnose): value is Patch => {
+  try {
+    if (!patch(value, path, diagnose)) return false
+    if (value.rules) validatePaintRules(value.rules, 100)
+  } catch (error) {
+    if (diagnose) throw error
+    return false
+  }
   return (
     value.profile !== undefined ||
     Object.keys(value.params ?? {}).length > 0 ||
@@ -105,6 +110,8 @@ export function approvalKey(packet: OverlayPacket, candidateId: string, active: 
   if (candidate?.kind !== "ghost" || !(candidate.cells || candidate.patch || candidate.check))
     throw new TypeError("Select an editable ghost.")
   decode(name, active.preview)
+  if (active.matrix !== undefined && (!target || !("matrix" in target)))
+    throw new TypeError("Unexpected Matrix state on non-Matrix target.")
   if (target && "matrix" in target) {
     const state = active.matrix
     if (!state) throw new TypeError("Supply the current Matrix and approved scope.")

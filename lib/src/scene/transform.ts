@@ -3,7 +3,7 @@ import { convertUnit, type Canvas } from "../canvas/index.js"
 import { compose, fit, rotate, translate, type Affine, type Rect } from "../geometry/index.js"
 import type { Occurrence } from "../core/index.js"
 import { project } from "./bounds.js"
-import { appearance, type ComputedPaint } from "./paint.js"
+import { appearance, hasVisibleFilter, type ComputedPaint } from "./paint.js"
 
 function operation(name: string, [a = 0, b, c = 0, d = 0, e = 0, f = 0]: readonly number[]): Affine {
   switch (name) {
@@ -123,12 +123,20 @@ export function clipBox(clip: Occurrence, view: Viewport, box: Rect | null, inhe
   const mask = clip.tag === "mask"
   const units = mask ? clip.attrs.maskContentUnits : clip.attrs.clipPathUnits
   const content = space(units ?? "userSpaceOnUse", view, box)
-  if (!content || (mask && clip.transforms?.length)) return true
+  if (!content || (mask && clip.transforms?.length) || (units === "objectBoundingBox" && clip.transforms?.length))
+    return true
   const bounds = mask ? space(clip.attrs.maskUnits ?? "objectBoundingBox", view, box) : undefined
   if (mask && !bounds) return true
   const limit = bounds && region(clip, bounds, bounds.map)
   const parent = appearance(clip, inherited)
-  if (clip.attrs.mask || clip.attrs["clip-path"] || parent.mask || parent["clip-path"] || parent.display === "none")
+  if (
+    clip.attrs.mask ||
+    clip.attrs["clip-path"] ||
+    parent.mask ||
+    parent["clip-path"] ||
+    parent.display === "none" ||
+    (mask && (hasVisibleFilter(parent.filter) || hasVisibleFilter(clip.css.filter ?? clip.attrs.filter)))
+  )
     return true
   if (mask && Number(parent.opacity ?? 1) !== 1) return true
   let visible: Rect = empty
@@ -142,7 +150,8 @@ export function clipBox(clip: Occurrence, view: Viewport, box: Rect | null, inhe
       paint.mask ||
       paint["clip-path"] ||
       paint.display === "none" ||
-      paint.visibility === "hidden"
+      paint.visibility === "hidden" ||
+      (mask && (hasVisibleFilter(paint.filter) || hasVisibleFilter(child.css.filter ?? child.attrs.filter)))
     )
       return true
     // Chromium and librsvg disagree on these bounding-box masks.
@@ -195,7 +204,11 @@ export function viewport(root: Occurrence, canvas: Canvas): Viewport {
       map: compose(translate((canvas.bleed.x - canvas.trim.x) * mm, (canvas.bleed.y - canvas.trim.y) * mm), view.map),
     }
   }
-  return frame(root, width * mm, height * mm, convertUnit(1, "px", "mm"))
+  const view = frame(root, width * mm, height * mm, convertUnit(1, "px", "mm"))
+  return {
+    ...view,
+    map: compose(translate((canvas.bleed.x - canvas.trim.x) * mm, (canvas.bleed.y - canvas.trim.y) * mm), view.map),
+  }
 }
 
 export function local(value: unknown, span: number): number {

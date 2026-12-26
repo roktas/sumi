@@ -20,9 +20,8 @@ import type { Affine } from "../geometry/index.js"
 const point = object({ x: finite, y: finite })
 const positive: Guard<number> = (value, path): value is number => finite(value, path) && value > 0
 export const size: Guard<number> = (value, path): value is number => finite(value, path) && value >= 0
-export const rect = object({ x: finite, y: finite, width: size, height: size })
-export const bounds = rect
-export const box = nullable(rect)
+export const bounds = object({ x: finite, y: finite, width: size, height: size })
+export const box = nullable(bounds)
 export const source = object({ file: name, line: index, column: index })
 const kind = oneOf("analytic", "dom", "unknown")
 const six = list(finite, 6)
@@ -123,6 +122,8 @@ export function decodeScene(value: unknown): SceneSnapshot {
       if (!/^url\(#.+\)$/.test(key)) throw new TypeError("Invalid resource key " + key + ".")
     }
   }
+  if (result.canvas.viewBox && !((result.canvas.viewBox[2] ?? 0) > 0 && (result.canvas.viewBox[3] ?? 0) > 0))
+    throw new TypeError("Invalid viewBox.")
   if (!result.nodes.length) throw new TypeError("Expected an SVG root.")
   const parents = new Set<string>()
   for (const [i, item] of result.nodes.entries()) {

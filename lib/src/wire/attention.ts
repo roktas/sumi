@@ -26,9 +26,14 @@ const schema = object(
 )
 
 export type LiveAttention = Decoded<typeof schema>
-export const attention: Guard<LiveAttention> = (value, path): value is LiveAttention => {
-  if (!schema(value, path)) return false
-  validateScope(value)
+export const attention: Guard<LiveAttention> = (value, path, diagnose): value is LiveAttention => {
+  if (!schema(value, path, diagnose)) return false
+  try {
+    validateScope(value)
+  } catch (error) {
+    if (diagnose) throw error
+    return false
+  }
   return !value.cycle || value.cycle.index < value.cycle.hits.length
 }
 

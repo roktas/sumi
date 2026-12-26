@@ -19,7 +19,7 @@ export function matches(selector: string): (node: SceneNode) => boolean {
       return start <= id.length - last.length
     }
   }
-  if (/^(?:#[\p{L}\p{N}\p{M}_.\u00B7-]+)?(?:\/#?[\p{L}\p{N}\p{M}_.\u00B7-]+(?:\[\d+\])?)+$/u.test(selector))
+  if (/^(?:#[\p{L}\p{N}\p{M}_.\u00B7-]+)?(?:\/#?[\p{L}\p{N}\p{M}_.:\u00B7-]+(?:\[\d+\])?)+$/u.test(selector))
     return (node) => node.stableKey === selector
   throw new TypeError("Invalid selector.")
 }

@@ -34,7 +34,7 @@ export function withinCanvas(box: "inner" | "trim" | "bleed" = "bleed"): SceneCh
       const keys = sheet(scene)
       const [gap] = scene.clearance(keys, box, "ink")
       if (gap === "needs-dom" || gap === undefined) return report("needs-dom", keys, "Unknown ink bounds.")
-      return report(gap === null || gap >= 0 ? "pass" : "fail", keys, "Signed ink clearance to " + box + ".", gap)
+      return report(gap === null || gap >= -1e-12 ? "pass" : "fail", keys, "Signed ink clearance to " + box + ".", gap)
     },
   })
 }
@@ -46,11 +46,24 @@ export function noFill(): SceneCheck {
     title: "Use outlines only",
     run({ scene }) {
       const filled = scene.ink().filter((item) => item.filled)
+      if (!filled.length) return report("pass", [], "Visible filled marks.", 0, "marks")
       const visible = new Set(scene.nodes.filter((node) => node.inkBounds).map((node) => node.stableKey))
       const known = filled.filter((item) => !item.clipped || visible.has(item.stableKey))
-      const keys = filled.map((item) => item.stableKey)
-      if (!known.length && filled.length) return report("needs-dom", keys, "Unknown clipped fill.", null, "marks")
-      return report(known.length ? "fail" : "pass", keys, "Visible filled marks.", known.length, "marks")
+      if (!known.length)
+        return report(
+          "needs-dom",
+          filled.map((item) => item.stableKey),
+          "Unknown clipped fill.",
+          null,
+          "marks",
+        )
+      return report(
+        "fail",
+        known.map((item) => item.stableKey),
+        "Visible filled marks.",
+        known.length,
+        "marks",
+      )
     },
   })
 }
@@ -127,7 +140,7 @@ export function noOverlap(a: string, b = a): SceneCheck {
     scope: "scene",
     thresholds: { a, b },
     run({ scene }) {
-      if (!scene.select(a).length || !scene.select(b).length)
+      if (!scene.select(a).length || (b !== a && !scene.select(b).length))
         return report("fail", [], "Missing target.", null, "pairs")
       const pairs = scene.overlaps(a, b)
       const hits = pairs.filter((item) => item.overlaps === true)
@@ -148,7 +161,7 @@ export function noOcclusion(a: string, b = a): SceneCheck {
     scope: "scene",
     thresholds: { a, b },
     run({ scene }) {
-      if (!scene.select(a).length || !scene.select(b).length)
+      if (!scene.select(a).length || (b !== a && !scene.select(b).length))
         return report("fail", [], "Missing target.", null, "pairs")
       const pairs = scene.occluded(a, b)
       const hits = pairs.filter((pair) => pair.occluded === true)
@@ -175,7 +188,7 @@ export function hierarchy(primary: string, secondary: string, ratio: number): Sc
         scene.subtree(selector).filter((node) => ink.get(node.stableKey) !== undefined)
       const heavy = strokes(primary),
         light = strokes(secondary)
-      const keys = [...heavy, ...light].map((node) => node.stableKey)
+      const keys = [...new Set([...heavy, ...light].map((node) => node.stableKey))]
       if (!heavy.length || !light.length) return report("fail", keys, "Missing stroke.", null, "ratio")
       if (keys.some((key) => ink.get(key) === null))
         return report("needs-dom", keys, "Unknown stroke width.", null, "ratio")
@@ -193,6 +206,7 @@ export function hierarchy(primary: string, secondary: string, ratio: number): Sc
 }
 
 function luminance(color: string): number | undefined {
+  if (typeof color !== "string") return
   const lower = color.toLowerCase()
   const hex = Object.hasOwn(colors, lower) ? colors[lower]! : color
   if (!/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(hex)) return
@@ -214,14 +228,13 @@ export function minContrast(ratio: number, background: string): SceneCheck {
     thresholds: { ratio, background },
     run({ scene }) {
       const { swatches } = scene.inventory().print
-      let min = Infinity
-      if (swatches !== "incomplete")
-        for (const color of swatches) {
-          const value = luminance(color)
-          if (value === undefined) return report("needs-dom", sheet(scene), "Unknown swatch luminance.", null, "ratio")
-          min = Math.min(min, (Math.max(value, paper) + 0.05) / (Math.min(value, paper) + 0.05))
-        }
       if (swatches === "incomplete") return report("needs-dom", sheet(scene), "Unknown swatches.", null, "ratio")
+      let min = Infinity
+      for (const color of swatches) {
+        const value = luminance(color)
+        if (value === undefined) return report("needs-dom", sheet(scene), "Unknown swatch luminance.", null, "ratio")
+        min = Math.min(min, (Math.max(value, paper) + 0.05) / (Math.min(value, paper) + 0.05))
+      }
       return report(
         min >= ratio ? "pass" : "fail",
         sheet(scene),

@@ -3,7 +3,7 @@ import { styleProperties } from "../core/vocabulary.js"
 import { paint } from "../core/style.js"
 
 type Block = { values: Record<string, string>; important: Record<string, string> }
-export type Sheet = { selector: string[]; rank: number; block: Block }[]
+export type Sheet = { selector: string[]; rank: number; order: number; block: Block }[]
 const identifier = /^[-_a-zA-Z][\w-]*$/
 const ncName = /^[_\p{L}][\p{L}\p{N}\p{M}_.\u00B7-]*$/u
 const escapedId = /^(?:[_\p{L}]|\\.)(?:[\p{L}\p{N}\p{M}_.\u00B7-]|\\.)*$/u
@@ -31,11 +31,19 @@ export function property(key: string, value: string, refs: RefMap): void {
       record(refs, "#" + match[1], kind)
       return
     }
+    if (key === "mask" || key === "clip-path") {
+      if (value === "none") return
+      throw new TypeError(`Unsupported CSS value for ${key}.`)
+    }
   }
+  if (key === "stroke-width" && value.trim().startsWith("-")) throw new TypeError(`Unsupported CSS value for ${key}.`)
   if (["fill", "stroke", "color", "stop-color"].includes(key)) paint(value)
   else if (
     !/^[\w.,% +#-]+$/.test(value) &&
-    !((key === "font-family" || key === "-inkscape-font-specification") && /^(?:"[\w, -]+"|'[\w, -]+')$/.test(value))
+    !(
+      (key === "font-family" || key === "-inkscape-font-specification") &&
+      /^(?:(?:"[\w., -]+"|'[\w., -]+'|[\w. -]+)(?:\s*,\s*(?:"[\w., -]+"|'[\w., -]+'|[\w. -]+))*)$/.test(value)
+    )
   )
     throw new TypeError(`Unsupported CSS value for ${key}.`)
 }
@@ -56,7 +64,22 @@ export function declarations(text: string, refs: RefMap): Block {
   return { values, important }
 }
 
+function stripComments(text: string): string {
+  let out = ""
+  let i = 0
+  while (i < text.length) {
+    const start = text.indexOf("/*", i)
+    if (start < 0) return out + text.slice(i)
+    const end = text.indexOf("*/", start + 2)
+    if (end < 0) throw new TypeError("Unclosed CSS comment.")
+    out += text.slice(i, start)
+    i = end + 2
+  }
+  return out
+}
+
 export function stylesheet(text: string, sheet: Sheet, refs: RefMap): void {
+  text = stripComments(text)
   const rule = /([^{}]+)\{([^{}]*)\}/gy
   let index = 0
   while (index < text.length) {
@@ -83,7 +106,7 @@ export function stylesheet(text: string, sheet: Sheet, refs: RefMap): void {
         } else if (identifier.test(token)) rank++
         else if (token !== "*") throw new TypeError("Unsupported CSS selector.")
       }
-      sheet.push({ selector, rank, block })
+      sheet.push({ selector, rank, order: sheet.length, block })
     }
     index = rule.lastIndex
   }
@@ -148,6 +171,7 @@ export function cascade(
   sheet: Sheet,
   inline: Block,
   indexed?: SheetIndex,
+  budget?: { work: number },
 ): Record<string, string> {
   const leaf = path.at(-1)
   let candidates: Sheet
@@ -169,8 +193,9 @@ export function cascade(
         if (clsBucket) found.push(...clsBucket)
       }
     }
-    candidates = found.length > 1 ? found.toSorted((a, b) => a.rank - b.rank) : found
+    candidates = found.length > 1 ? found.toSorted((a, b) => a.rank - b.rank || a.order - b.order) : found
   } else candidates = sheet
+  if (budget) budget.work += candidates.length * path.length
   const values = {},
     important = {}
   for (const { selector, block } of candidates) {

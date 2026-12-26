@@ -213,12 +213,14 @@ export function Fragment(props: { children?: Child }): readonly VNode[] {
   return Object.freeze(nodes)
 }
 
-type Inputs = Record<string, unknown> & { children?: Child; __source?: RawSource }
+type Inputs = Record<string, unknown> & { children?: Child; __source?: RawSource; __self?: unknown }
 export function jsx<P extends Inputs>(tag: string | Component<P>, props: P, _key?: unknown): Document {
   if (typeof tag === "function") {
-    if (Object.hasOwn(props, "key")) {
+    if (Object.hasOwn(props, "key") || Object.hasOwn(props, "__source") || Object.hasOwn(props, "__self")) {
       props = { ...props }
       delete props.key
+      delete props["__source"]
+      delete props["__self"]
     }
     return tag(props)
   }
@@ -233,7 +235,7 @@ function intrinsic(tag: string, props: Inputs, source?: SourceLocation): Element
   const content = props.children
   const attrs: Record<string, unknown> = {}
   for (const name of Object.keys(props)) {
-    if (name === "children" || name === "key") continue
+    if (name === "children" || name === "key" || name === "__source" || name === "__self") continue
     const value = attributeValue(name, props[name])
     if (value == null) continue
     if (name === "__proto__") Object.defineProperty(attrs, name, { value, enumerable: true })
@@ -296,7 +298,7 @@ export function jsxDEV<P extends Inputs>(
   source?: RawSource,
   _self?: unknown,
 ): Document {
-  const location = copySource(source)
+  const location = copySource(source ?? props["__source"])
   if (typeof tag === "string") return intrinsic(tag, props, location)
   const node = jsx(tag, props, key)
   if (!location) return node

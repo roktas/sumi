@@ -32,76 +32,78 @@ export async function enrichWithDOM(
   const view = root.ownerDocument.defaultView
   if (!view) throw new TypeError("Expected a browser document.")
   const snapshot = scene.snapshot(fingerprints)
-  if (!root.getClientRects().length) return snapshot
-  const elements = new Map<string, SVGGraphicsElement>()
-  for (const element of root.querySelectorAll<SVGGraphicsElement>("text, tspan, use")) {
-    const key = meta.get(element)?.stableKey
-    if (key) elements.set(key, element)
-  }
-  const clipped = new Set<string>()
-  const filtered = new Set<string>()
-  const hidden = new Set<string>()
-  const children = new Map<string, SnapshotNode[]>()
-  for (const node of snapshot.nodes) {
-    const { parent, stableKey, style, tag } = node
-    if (parent) {
-      const group = children.get(parent) ?? []
-      group.push(node)
-      children.set(parent, group)
+  if (root.getClientRects().length) {
+    const elements = new Map<string, SVGGraphicsElement>()
+    for (const element of root.querySelectorAll<SVGGraphicsElement>("text, tspan, use")) {
+      const key = meta.get(element)?.stableKey
+      if (key) elements.set(key, element)
     }
-    if ((parent && hidden.has(parent)) || style.display === "none") hidden.add(stableKey)
-    if ((parent && filtered.has(parent)) || (style.filter && style.filter !== "none")) filtered.add(stableKey)
-    if (
-      (parent && clipped.has(parent)) ||
-      (parent && tag === "svg" && style.overflow !== "visible") ||
-      [style.mask, style["clip-path"]].some((value) => value && value !== "none")
-    )
-      clipped.add(stableKey)
-  }
-  for (const node of snapshot.nodes.toReversed()) {
-    const { stableKey, tag, boundsKind, localToMm } = node
-    if (hidden.has(stableKey)) continue
-    const group = (children.get(stableKey) ?? []).filter((child) => !hidden.has(child.stableKey))
-    if ((tag === "g" || tag === "svg") && group.length) {
-      combine(node, group, clipped.has(stableKey) || filtered.has(stableKey))
-      continue
-    }
-    const element = elements.get(stableKey)
-    if (!element || boundsKind.geometry !== "unknown") continue
-    const box = element.getBBox()
-    if (!box.width && !box.height) {
-      if (tag !== "use" && !element.textContent) {
-        boundsKind.geometry = boundsKind.stroke = boundsKind.ink = "analytic"
+    const clipped = new Set<string>()
+    const filtered = new Set<string>()
+    const hidden = new Set<string>()
+    const children = new Map<string, SnapshotNode[]>()
+    for (const node of snapshot.nodes) {
+      const { parent, stableKey, style, tag } = node
+      if (parent) {
+        const group = children.get(parent) ?? []
+        group.push(node)
+        children.set(parent, group)
       }
-      continue
+      if ((parent && hidden.has(parent)) || style.display === "none") hidden.add(stableKey)
+      if ((parent && filtered.has(parent)) || (style.filter && style.filter !== "none")) filtered.add(stableKey)
+      if (
+        (parent && clipped.has(parent)) ||
+        (parent && tag === "svg" && style.overflow !== "visible") ||
+        [style.mask, style["clip-path"]].some((value) => value && value !== "none")
+      )
+        clipped.add(stableKey)
     }
-    node.geometryBounds = project(localToMm, box)
-    boundsKind.geometry = "dom"
-    const [a, b, c, d] = localToMm
-    if ((a || d) && (b || c)) node.conservative = true
-    // A use instance does not expose its painted descendants.
-    if (tag === "use") continue
-    const paint = view.getComputedStyle(element)
-    const colors = {
-      fill: paint.fill,
-      stroke: paint.stroke,
-      "fill-opacity": paint.fillOpacity,
-      "stroke-opacity": paint.strokeOpacity,
+    for (const node of snapshot.nodes.toReversed()) {
+      const { stableKey, tag, boundsKind, localToMm } = node
+      if (hidden.has(stableKey)) continue
+      const group = (children.get(stableKey) ?? []).filter((child) => !hidden.has(child.stableKey))
+      if ((tag === "g" || tag === "svg") && group.length) {
+        combine(node, group, clipped.has(stableKey) || filtered.has(stableKey))
+        continue
+      }
+      const element = elements.get(stableKey)
+      if (!element || boundsKind.geometry !== "unknown") continue
+      const box = element.getBBox()
+      if (!box.width && !box.height) {
+        if (tag !== "use" && !element.textContent) {
+          boundsKind.geometry = boundsKind.stroke = boundsKind.ink = "analytic"
+        }
+        continue
+      }
+      node.geometryBounds = project(localToMm, box)
+      boundsKind.geometry = "dom"
+      const [a, b, c, d] = localToMm
+      if ((a || d) && (b || c)) node.conservative = true
+      // A use instance does not expose its painted descendants.
+      if (tag === "use") continue
+      const paint = view.getComputedStyle(element)
+      const colors = {
+        fill: paint.fill,
+        stroke: paint.stroke,
+        "fill-opacity": paint.fillOpacity,
+        "stroke-opacity": paint.strokeOpacity,
+      }
+      if (
+        (opacity(colors, "stroke") !== 0 && paint.strokeWidth !== "0px") ||
+        group.some((child) => child.boundsKind.stroke === "unknown")
+      )
+        continue
+      boundsKind.stroke = "analytic"
+      if (boundsKind.ink !== "unknown" || clipped.has(stableKey) || filtered.has(stableKey) || paint.filter !== "none")
+        continue
+      if (group.some((child) => child.boundsKind.ink === "unknown")) continue
+      const fillAlpha = opacity(colors, "fill")
+      if (fillAlpha !== undefined && fillAlpha > 0 && paint.visibility === "visible" && paint.opacity !== "0") {
+        node.inkBounds = { ...node.geometryBounds }
+        boundsKind.ink = "dom"
+        if (group.some((child) => !child.inkBounds)) node.conservative = true
+      } else if (fillAlpha === 0) combine(node, group)
     }
-    if (
-      (opacity(colors, "stroke") !== 0 && paint.strokeWidth !== "0px") ||
-      group.some((child) => child.boundsKind.stroke === "unknown")
-    )
-      continue
-    boundsKind.stroke = "analytic"
-    if (boundsKind.ink !== "unknown" || clipped.has(stableKey) || filtered.has(stableKey) || paint.filter !== "none")
-      continue
-    if (group.some((child) => child.boundsKind.ink === "unknown")) continue
-    if (opacity(colors, "fill") !== 0 && paint.visibility === "visible" && paint.opacity !== "0") {
-      node.inkBounds = { ...node.geometryBounds }
-      boundsKind.ink = "dom"
-      if (group.some((child) => !child.inkBounds)) node.conservative = true
-    } else combine(node, group)
   }
   if (preview) {
     const bytes = await preview([...tree.prolog, tree.original], {

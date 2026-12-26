@@ -1,5 +1,30 @@
 import { parse } from "@babel/parser"
-import type { Node } from "@babel/types"
+function stringLiteral(
+  value: unknown,
+): value is { type: "StringLiteral"; value: string; start?: number | null; end?: number | null } {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    "type" in value &&
+    value.type === "StringLiteral" &&
+    "value" in value &&
+    typeof value.value === "string"
+  )
+}
+function locStart(node: object): { line: number; column: number } | undefined {
+  if (!("loc" in node) || !node.loc || typeof node.loc !== "object" || !("start" in node.loc)) return undefined
+  const start = node.loc.start
+  if (
+    !start ||
+    typeof start !== "object" ||
+    !("line" in start) ||
+    !("column" in start) ||
+    typeof start.line !== "number" ||
+    typeof start.column !== "number"
+  )
+    return undefined
+  return { line: start.line, column: start.column }
+}
 
 function program(code: string) {
   return parse(code, { sourceType: "module", createImportExpressions: true, plugins: ["typescript", "jsx"] }).program
@@ -17,7 +42,7 @@ export function separate(code: string) {
     const lines = [...code.matchAll(/\n[ \t]*(?=<(?:[\p{ID_Start}_$]|>))/gu)]
     for (const match of lines
       .filter((line) => line.index < end)
-      .toSorted((a, b) => a[0].length - b[0].length || b.index - a.index)
+      .toSorted((a, b) => end - a.index - (end - b.index) || a[0].length - b[0].length)
       .slice(0, 8)) {
       const split = match.index + match[0].length
       try {
@@ -45,15 +70,20 @@ function strip(code: string) {
   return code.replace(/^#![^\r\n]*/, (line) => " ".repeat(line.length))
 }
 
-function visit(nodes: Node[], callback: (node: Node) => void) {
-  const stack = [...nodes]
+function isAstNode(value: unknown): value is object {
+  return typeof value === "object" && value !== null && "type" in value && typeof value.type === "string"
+}
+
+function visit(nodes: readonly object[], callback: (node: object) => void) {
+  const stack: object[] = [...nodes]
   while (stack.length) {
-    const node = stack.pop()!
+    const node = stack.pop()
+    if (!node) continue
     callback(node)
     for (const value of Object.values(node)) {
       if (Array.isArray(value)) {
-        for (const child of value) if (child?.type) stack.push(child)
-      } else if (value?.type) stack.push(value)
+        for (const child of value) if (isAstNode(child)) stack.push(child)
+      } else if (isAstNode(value)) stack.push(value)
     }
   }
 }
@@ -86,14 +116,25 @@ export function project(code: string, runtime = false, resolve?: (name: string) 
   const original = (at: number) => (at >= (last?.start ?? Infinity) ? at - offset : at)
   if (file || resolve)
     visit(body, (node) => {
-      if (file && node.type === "JSXOpeningElement" && node.loc && node.end != null) {
-        // Capture authored columns before Bun adds its JSX pragma and the implicit export.
-        const { line, column } = node.loc.start
-        const position = { fileName: file, lineNumber: line, columnNumber: column + 1 }
-        insert(original(node.end) - (node.selfClosing ? 2 : 1), " __source={" + JSON.stringify(position) + "}")
+      const nodeType = "type" in node && typeof node.type === "string" ? node.type : ""
+      if (file && nodeType === "JSXOpeningElement") {
+        const start = locStart(node)
+        const end = "end" in node && typeof node.end === "number" ? node.end : undefined
+        if (start && end !== undefined) {
+          // Capture authored columns before Bun adds its JSX pragma and the implicit export.
+          const position = { fileName: file, lineNumber: start.line, columnNumber: start.column + 1 }
+          const selfClosing = "selfClosing" in node && node.selfClosing === true
+          insert(original(end) - (selfClosing ? 2 : 1), " __source={" + JSON.stringify(position) + "}")
+        }
       }
-      if (resolve && "source" in node && node.source?.type === "StringLiteral") {
-        const { value, start, end } = node.source
+      const raw =
+        "source" in node && stringLiteral(node.source)
+          ? node.source
+          : nodeType === "TSImportType" && "argument" in node && stringLiteral(node.argument)
+            ? node.argument
+            : undefined
+      if (resolve && raw) {
+        const { value, start, end } = raw
         const path = resolve(value)
         if (path === value || start == null || end == null) return
         // Keep the original module name selectable in the editor.

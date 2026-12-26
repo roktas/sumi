@@ -1,3 +1,4 @@
+import { rendered } from "../core/format.js"
 import { CDATA, Comment, XMLDecl, type Document, type VNode } from "../core/index.js"
 import { fragment } from "./extract.js"
 import { source, type Options } from "./decompile.js"
@@ -16,8 +17,9 @@ export type Reader = {
 
 export function operations(parse: (input: string) => Document) {
   function include(input: string | RenderedSVG, options?: Parameters<typeof fragment>[1]): ElementNode {
+    if (typeof options === "object" && options === null) throw new TypeError("Invalid include options.")
     const resource = typeof options === "object" ? options.resource : undefined
-    const xml = typeof input === "string" ? input : input.svg
+    const xml = typeof input === "string" ? input : rendered(input).svg
     const document = parse(xml)
     if (resource !== undefined || typeof input !== "string") {
       if (resource !== undefined && (typeof resource !== "string" || !resource.trim()))

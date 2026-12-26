@@ -1,7 +1,7 @@
 import { canvasOf, convertUnit, Scene, renderSVG, type PreRender } from "@elifba/sumi"
 import { decimal, revise } from "@elifba/sumi/core"
 import { hash } from "@elifba/sumi/scene"
-import { nestSVG } from "#format"
+import { nestSVG, serialize } from "#format"
 import { Failure, detail } from "../error.js"
 import { install } from "../output.js"
 import type { Options } from "../parse.js"
@@ -96,7 +96,7 @@ export async function render(
   } catch (error) {
     throw new Failure("validation-error", detail(error))
   }
-  const svg = frame?.svg ?? result?.svg ?? clean.tree.svg
+  const svg = frame?.svg ?? result?.svg ?? serialize(clean.tree)
   const { output, overwrite } = options
   selected?.signal.throwIfAborted()
   let content: string | Uint8Array = svg

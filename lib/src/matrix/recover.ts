@@ -21,7 +21,8 @@ function measure(scene: Scene, selector: string, axis: Direction) {
 }
 
 function raster({ spanMm, spanPx, centersPx }: Exclude<Input, { scene: Scene }>) {
-  if (!Number.isFinite(spanPx) || spanPx <= 0) throw new RangeError("Expected a calibrated pixel span.")
+  if (!Number.isFinite(spanMm) || spanMm <= 0 || !Number.isFinite(spanPx) || spanPx <= 0)
+    throw new RangeError("Expected a calibrated millimeter and pixel span.")
   if (!Array.isArray(centersPx) || centersPx.length > limit) throw new RangeError("Expected up to 10000 centers.")
   const members = decode(list(finite), centersPx).map((pixel, index) => ({
     index,
@@ -50,6 +51,7 @@ export function recoverSpacing(source: Input, axis: Direction) {
   const start = first
   const count = sorted.length
   const pitch = (last - first) / (count - 1)
+  if (!Number.isFinite(pitch) || pitch <= 0) throw new RangeError("Invalid pitch.")
   const margins = first + (span - last)
   const observations = Object.freeze(
     sorted.map((member, i) => Object.freeze({ ...member, residual: member.center - (first + i * pitch) })),
@@ -113,6 +115,7 @@ export function recoverSpacing(source: Input, axis: Direction) {
     if (
       !Number.isFinite(targetSpan) ||
       targetSpan <= margins ||
+      !Number.isFinite(step) ||
       !(step > 0) ||
       !Number.isSafeInteger(n) ||
       n < 2 ||

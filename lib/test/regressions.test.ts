@@ -31,13 +31,17 @@ import {
   range,
   resolveParams,
   solveHandle,
+  text,
   tileIndices,
   withStyles,
 } from "@elifba/sumi"
-import { element } from "@elifba/sumi/core"
+import { decodePaintRules, element, geometric } from "@elifba/sumi/core"
+import { Grid } from "@elifba/sumi/canvas"
+import { jsx } from "@elifba/sumi/jsx-runtime"
 import { jsxDEV } from "@elifba/sumi/jsx-dev-runtime"
-import { minContrast, minMargin, noFill, verify, withinCanvas } from "@elifba/sumi/audit"
+import { minContrast, minMargin, noFill, repair, verify, withinCanvas } from "@elifba/sumi/audit"
 import { include, parse, sanitize, scopedStyle } from "@elifba/sumi/derender"
+import { exportProof } from "@elifba/sumi/export"
 import { UnknownWidthError } from "@elifba/sumi/geometry"
 import pkg from "#manifest" with { type: "json" }
 
@@ -86,10 +90,12 @@ test("sanitize(withStyles(...)) resolves paint server URLs at full precision and
   assert.match(out, /fill:\s*navy|fill="navy"/)
 })
 
-test("color() accepts static paint keywords and stop-opacity accepts Style refs", () => {
-  for (const value of ["none", "currentColor", "rgb(10, 20, 30)", "hsl(120, 50%, 50%)"]) {
-    assert.equal(color(value).default, value)
-  }
+test("color() canonicalizes functional colors and bare hex, and stop-opacity accepts Style refs", () => {
+  assert.equal(color("none").default, "none")
+  assert.equal(color("currentColor").default, "currentColor")
+  assert.equal(color("rgb(10, 20, 30)").default, "#0a141e")
+  assert.equal(color("hsl(120, 50%, 50%)").default, "#40bf40")
+  assert.equal(color("0a141e").default, "#0a141e")
   const grad = SVG({ size: 20, params: {}, style: { alpha: percent(40), tint: color("crimson") } }, (_p, s) => [
     element("defs", {
       children: element("linearGradient", {
@@ -247,7 +253,7 @@ const dotDef = (docText: string) => def(element("circle", { id: "dot", r: 1, doc
 const nestedDef = (docText: string) =>
   def(element("g", { id: "grp", children: element("circle", { r: 1, doc: docText }) }))
 
-test("Conflicting def doc and author scopes fail while identical declarations deduplicate (X01, X02)", async () => {
+test("Conflicting def doc and author scopes fail while identical declarations deduplicate", async () => {
   assert.throws(
     () => exportSVG(SVG({ size: 20, children: [dotDef("fixed"), dotDef("editable")] })),
     /Conflicting definition dot/,
@@ -297,7 +303,7 @@ test("Conflicting def doc and author scopes fail while identical declarations de
   assert.match(exportSVG(sameScope), /id="same"/)
 })
 
-test("Drop-shadow filters preserve geometry and mark ink unknown unless transparent (X04)", () => {
+test("Drop-shadow filters preserve geometry and mark ink unknown unless transparent", () => {
   const sheet = Canvas({ width: 20, height: 20, unit: "px" })
   const doc = SVG({
     canvas: sheet,
@@ -336,7 +342,7 @@ test("Drop-shadow filters preserve geometry and mark ink unknown unless transpar
   assert.equal(Scene(clear).select("#box")[0]?.boundsKind.ink, "analytic")
 })
 
-test("Pattern gaps stay uncertain for ink while zero-opacity gradients contribute no ink (X05)", () => {
+test("Pattern gaps stay uncertain for ink while zero-opacity gradients contribute no ink", () => {
   const patterned = SVG({
     size: 20,
     children: [
@@ -407,7 +413,7 @@ test("Pattern gaps stay uncertain for ink while zero-opacity gradients contribut
   )
 })
 
-test("patternTransform and gradientTransform accept builders and reject invalid strings (X07)", () => {
+test("patternTransform and gradientTransform accept builders and reject invalid strings", () => {
   const pivot = Rotate(45, { x: 10, y: 10 })
   const matrixTuple = G.rotate(45, 10, 10)
   const valid = SVG({
@@ -439,7 +445,7 @@ test("patternTransform and gradientTransform accept builders and reject invalid 
   }
 })
 
-test("inputCheck exposes evaluate without running checks on direct Drawing calls (X13)", () => {
+test("inputCheck exposes evaluate without running checks on direct Drawing calls", () => {
   let runs = 0
   const check = inputCheck("positive", "Keep positive", ({ w }: { w: number }) => {
     runs++
@@ -456,7 +462,7 @@ test("inputCheck exposes evaluate without running checks on direct Drawing calls
   assert.equal(runs, 2)
 })
 
-test("Deferred auto Tile.X inherits placement source without overwriting child source (X06)", () => {
+test("Deferred auto Tile.X inherits placement source without overwriting child source", () => {
   const dot = jsxDEV("circle", { r: 2 }, undefined, false, { fileName: "part.svgx", lineNumber: 4, columnNumber: 2 })
   const tiled = jsxDEV(
     Tile.X,
@@ -468,4 +474,205 @@ test("Deferred auto Tile.X inherits placement source without overwriting child s
   const scene = Scene(SVG({ size: 30, children: tiled }))
   assert.deepEqual(scene.select("#d-1")[0]?.source, { file: "layout.svgx", line: 12, column: 3 })
   assert.deepEqual(scene.select("#d-1/#dot/circle")[0]?.source, { file: "part.svgx", line: 4, column: 2 })
+})
+
+test("Geometric stroke locks propagate across use references and block style overrides", () => {
+  const locked = withStyles(
+    SVG({
+      size: 20,
+      children: [
+        element("defs", { children: element("circle", { id: "tpl", r: 4 }) }),
+        element("g", { "stroke-width": geometric(2), children: element("use", { href: "#tpl" }) }),
+      ],
+    }),
+    { rules: { "#tpl": { strokeWidth: 5 } } },
+  )
+  assert.throws(() => exportSVG(locked), /geometric/i)
+})
+
+test("decodePaintRules rejects invalid selectors and JSX runtimes accept source metadata", () => {
+  assert.throws(() => decodePaintRules({ "#./foo": { fill: "red" } }), TypeError)
+  const devNode = jsxDEV("circle", { id: "dev", r: 2 }, undefined, false, {
+    fileName: "a.svgx",
+    lineNumber: 3,
+    columnNumber: 4,
+  })
+  const propNode = jsxDEV("circle", {
+    id: "prop",
+    r: 2,
+    __source: { fileName: "b.svgx", lineNumber: 7, columnNumber: 2 },
+  })
+  const prodNode = jsx("circle", {
+    id: "prod",
+    r: 2,
+    __source: { fileName: "c.svgx", lineNumber: 1, columnNumber: 1 },
+    __self: {},
+  })
+  const doc = SVG({ size: 20, children: [devNode, propNode, prodNode] })
+  const scene = Scene(doc)
+  assert.deepEqual(scene.select("#dev")[0]?.source, { file: "a.svgx", line: 3, column: 4 })
+  assert.deepEqual(scene.select("#prop")[0]?.source, { file: "b.svgx", line: 7, column: 2 })
+  const svg = exportSVG(doc)
+  assert.doesNotMatch(svg, /__source|__self/)
+})
+
+test("format preserves style blocks nested inside xml:space preserve without stray spaces", () => {
+  const doc = withStyles(
+    SVG({
+      size: 20,
+      "xml:space": "preserve",
+      children: element("rect", { class: "a", width: 5, height: 5 }),
+    }),
+    { rules: { ".a": { fill: "red" } } },
+  )
+  const out = exportSVG(doc)
+  assert.match(out, /<style>[\s\S]*\.a \{[\s\S]*fill: red;[\s\S]*\}<\/style>/)
+  assert.doesNotMatch(out, / {2}<style>| {2}<\/style>/)
+})
+
+test("Geometry guards reject 1-node closed removal, isolate parallelogram origin, and validate pitch basis", () => {
+  const two = G.path({ x: 0, y: 0 }).line({ x: 10, y: 0 }).close()
+  assert.throws(() => two.remove(0), RangeError)
+
+  const origin = { x: 1, y: 2 }
+  const shape = G.parallelogram(origin, { length: 10, angle: 0 }, { length: 5, angle: 90 })
+  origin.x = 99
+  assert.equal(shape.points[0]?.x, 1)
+
+  assert.throws(
+    () =>
+      G.pitch(
+        [
+          { from: { x: 0, y: 0 }, to: { x: 10, y: 0 } },
+          { from: { x: 0, y: 5 }, to: { x: 10, y: 5 } },
+        ],
+        // @ts-expect-error -- verify runtime rejection of an invalid pitch basis
+        "diagonal",
+      ),
+    TypeError,
+  )
+})
+
+test("Grid halves and border getters memoize their line collections", () => {
+  const grid = Grid(Canvas({ width: 40, height: 40 }).inner, 5, 2)
+  assert.equal(grid.halves, grid.halves)
+  assert.equal(grid.border, grid.border)
+})
+
+test("exportProof rejects a root filter", () => {
+  const doc = SVG({
+    size: 40,
+    filter: "drop-shadow(1px 1px 0px rgba(0, 0, 0, 1))",
+    children: element("rect", { x: 10, y: 10, width: 10, height: 10 }),
+  })
+  const review = preRender(doc)
+  assert.throws(() => exportProof(review, Scene(review).canvas, [], "TEST 0123456789abcdef"), TypeError)
+})
+
+test("Omitted pattern dimensions contribute no ink and Scene nodes are frozen", () => {
+  const doc = SVG({
+    size: 20,
+    children: [
+      element("defs", {
+        children: element("pattern", {
+          id: "emptyPat",
+          children: element("rect", { width: 4, height: 4, fill: "black" }),
+        }),
+      }),
+      element("rect", { id: "target", width: 10, height: 10, fill: "url(#emptyPat)" }),
+    ],
+  })
+  const scene = Scene(doc)
+  const target = scene.select("#target")[0]
+  assert.ok(target)
+  assert.equal(target.boundsKind.ink, "analytic")
+  assert.equal(target.inkBounds, null)
+  assert.equal(Object.isFrozen(scene.nodes), true)
+  assert.equal(Object.isFrozen(target), true)
+})
+
+test("Dynamic SVG unit resolution skips sheet option callbacks", () => {
+  const seen: string[] = []
+  let widthInPx = 0
+  const doc = SVG(
+    {
+      params: { w: mm(20) },
+      unit: () => "px",
+      size: (p) => {
+        widthInPx = p.w
+        seen.push("size:" + p.w)
+        return [p.w, p.w]
+      },
+      margin: (p) => {
+        seen.push("margin:" + p.w)
+        return 1
+      },
+      bleed: (p) => {
+        seen.push("bleed:" + p.w)
+        return 0
+      },
+    },
+    (p) => element("rect", { width: p.w, height: 5 }),
+  )
+  doc()
+  assert.equal(seen.length, 3)
+  assert.ok(Math.abs(widthInPx - (20 * 96) / 25.4) < 1e-6)
+})
+
+test("text preserves range and param.paper accepts preset names", () => {
+  assert.deepEqual(text("hi", [1, 5]).range, [1, 5])
+  const p = param.paper("a4", ["a4", "a5"])
+  const label = (sheet: typeof p.default) => (typeof sheet === "string" ? sheet : sheet.name)
+  assert.equal(label(p.default), "a4")
+  assert.deepEqual(p.choices?.map(label), ["a4", "a5"])
+  assert.equal(label(resolveParams({ sheet: p }, { sheet: "a5" }).sheet), "a5")
+})
+
+test("repair consults setChecks when scoring whole-set improves", async () => {
+  let improvedCalls = 0
+  const setCheck = {
+    id: "whole",
+    title: "Whole-set spacing",
+    scope: "matrix" as const,
+    run: () => ({ status: "fail" as const, targets: [], measured: { value: 2, unit: "mm" }, detail: "Gap" }),
+    improves: (before: { readonly value: unknown }, after: { readonly value: unknown }) => {
+      improvedCalls++
+      return Number(after.value) > Number(before.value)
+    },
+  }
+  const provenance = {
+    matrix: "m.svgx",
+    variantId: "c1",
+    renderOrderIndex: 0,
+    sourceSha256: "a".repeat(64),
+    inputsSha256: "b".repeat(64),
+    geometryHash: "c".repeat(64),
+    styleHash: "d".repeat(64),
+    sumiVersion: "0.1.0",
+  }
+  const firstCell = { id: "c1", checks: [], findings: [], provenance }
+  const setFinding = {
+    id: "f1",
+    checkId: "whole",
+    scope: "matrix" as const,
+    title: "Whole-set spacing",
+    status: "fail" as const,
+    targets: ["c1#r"],
+    measured: { value: 2, unit: "mm" },
+    detail: "Too tight",
+    suggest: [{ label: "Widen", safe: false, patch: { params: { gap: 4 } } }],
+  }
+  const initial = {
+    cells: [firstCell],
+    setChecks: [setCheck],
+    setFindings: [setFinding],
+    complete: true,
+  }
+  const outcome = await repair(initial, async () => ({
+    ...initial,
+    cells: [{ ...firstCell, provenance: { ...provenance, inputsSha256: "e".repeat(64) } }],
+    setFindings: [{ ...setFinding, measured: { value: 4, unit: "mm" } }],
+  }))
+  assert.equal(outcome.patched, true)
+  assert.ok(improvedCalls >= 1)
 })

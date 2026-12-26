@@ -10,6 +10,7 @@ import {
   type PaintRules,
   type StyleRules,
 } from "../core/index.js"
+import { decodeRules } from "../core/style.js"
 import { isPrologNode } from "../core/vnode.js"
 import type { Canvas, Unit } from "../canvas/index.js"
 import { resolveStyle, references, type StyleSchema, type StyleRefs, type StyleValues } from "./style.js"
@@ -175,13 +176,13 @@ export function define<S extends Schema, A extends StyleSchema>(
     const values = resolveParams(fields, overrides)
     const reason = exclusionReason(exclude?.(values), "Excluded Drawing inputs.")
     if (reason !== undefined) throw new TypeError(reason)
-    const unit = typeof defaultUnit === "function" ? defaultUnit(values) : defaultUnit
     const preset = profile !== undefined ? presets[profile] : undefined
     const selected = preset && !isPaintRules(preset) && Object.keys(style).length ? (preset as StyleValues<A>) : {}
-    const refs = references(style, resolveStyle(style, { ...selected, ...options.style }), unit)
+    const resolvedStyle = resolveStyle(style, { ...selected, ...options.style })
     const tools = context<S>(fields, values, (patch) => build(Object.freeze({ ...values, ...patch })))
     function build(current: Values<S>): Document {
       const currentUnit = typeof defaultUnit === "function" ? defaultUnit(current) : defaultUnit
+      const refs = references(style, resolvedStyle, currentUnit)
       const doc = body(hydrate(fields, current, currentUnit), refs, tools, profile)
       return preset && isPaintRules(preset) ? withOverrides(doc, preset) : doc
     }
@@ -212,12 +213,14 @@ export function SVG(
 ): Document | ParametricDrawing {
   if (!("params" in options)) {
     const { prolog, ...props } = options
-    if (!body) return rootElement(props)
+    if (!body) return withProlog(prolog, rootElement(props))
     if ("children" in props) throw new TypeError("Supply the SVG body only once.")
     return withProlog(prolog, rootElement({ ...props, children: (body as () => Child)() }))
   }
   if (!body || "children" in options) throw new TypeError("Expected one Drawing body.")
   const { params, style = {}, rules, profiles = {}, checks = [], exclude, prolog: rawProlog, ...rest } = options
+  if (typeof style !== "object" || style === null || Array.isArray(style)) throw new TypeError("Invalid Style schema.")
+  if (rules !== undefined) decodeRules(rules)
   for (const field of Object.values(params))
     if ((field.kind as string) === "color") throw new TypeError("Declare colors in Style.")
   const dynamic = isDynamic({ ...rest, ...(rawProlog !== undefined && { prolog: rawProlog }) })
@@ -232,9 +235,15 @@ export function SVG(
   )
   const resolveUnit = (values: Values<Schema>): Unit => {
     if (fixed) return fixed.unit
+    if (typeof rest.unit === "string") return rest.unit
     const prelim = hydrate(params, values, "mm")
-    const { props } = resolveSheet(rest, prelim)
-    return sheet(props).unit
+    if (typeof rest.canvas === "function") return (rest.canvas as (p: Inputs<Schema>) => Canvas)(prelim).unit
+    if (rest.canvas) return rest.canvas.unit
+    if (typeof rest.unit === "function") return (rest.unit as (p: Inputs<Schema>) => Unit)(prelim)
+    const rawPaper =
+      typeof rest.paper === "function" ? (rest.paper as (p: Inputs<Schema>) => SVGProps["paper"])(prelim) : rest.paper
+    if (rawPaper !== undefined) return sheet({ paper: rawPaper } as SVGProps).unit
+    return "mm"
   }
   return define(
     params,

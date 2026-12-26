@@ -26,7 +26,7 @@ export function parseDoc(text: string): Doc {
 }
 
 // Definitions can live under non-rendered parents. Index the source tree separately from the placement tree.
-export function documents(tree: PreRender, placements: readonly Placement[]) {
+export function documents(tree: PreRender, getLookup: () => (key: string) => Placement | undefined) {
   const parents = new Map<Occurrence, Occurrence>()
   const sources = new Map<string, Occurrence>()
   function visit(node: Occurrence) {
@@ -38,7 +38,6 @@ export function documents(tree: PreRender, placements: readonly Placement[]) {
     }
   }
   visit(tree.root)
-  const instances = new Map(placements.map((p) => [p.record.stableKey, p]))
   return (key?: string): ScopedDoc[] => {
     const result: ScopedDoc[] = []
     const seen = new Set<Occurrence>()
@@ -69,13 +68,14 @@ export function documents(tree: PreRender, placements: readonly Placement[]) {
       if (parent && !seen.has(parent)) chain(parent, via)
       add(node, via)
     }
-    const placement = instances.get(key)
+    const lookup = getLookup()
+    const placement = lookup(key)
     const selected = placement?.node ?? sources.get(key)
     if (!selected) throw new RangeError(`Unknown documentation target: ${key}`)
     let target: Occurrence = selected
     const uses: Placement[] = []
     for (let p = placement; p?.parent;) {
-      p = instances.get(p.parent)
+      p = lookup(p.parent)
       if (p?.node.tag === "use") uses.push(p)
     }
     let via: string | undefined

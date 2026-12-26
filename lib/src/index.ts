@@ -203,6 +203,7 @@ export function fitCanvas(
     ...options
   }: FitOptions & { basis?: "geometry" | "ink"; viewport?: HostViewport } = {},
 ): FitResult {
+  if (basis !== "geometry" && basis !== "ink") throw new TypeError("Invalid fit basis.")
   const tree = "root" in input ? input : preRender(input)
   const { width, height } = tree.root.attrs
   if (!viewport && (width?.endsWith("%") || height?.endsWith("%"))) return { status: "needs-dom" }
@@ -234,9 +235,27 @@ export async function provenance(
     sources?: ReadonlyMap<string, string>
   } = {},
 ) {
+  if (
+    !selection ||
+    typeof selection !== "object" ||
+    typeof selection.params !== "object" ||
+    selection.params === null ||
+    (selection.profile !== null && typeof selection.profile !== "string") ||
+    typeof selection.style !== "object" ||
+    selection.style === null ||
+    typeof selection.rules !== "object" ||
+    selection.rules === null
+  )
+    throw new TypeError("Invalid selection.")
   const { params, profile, style, rules } = selection
   const paths = options.sources && [...options.sources].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-  if (paths && (!paths.length || paths.some(([path, digest]) => !path || !/^[0-9a-f]{64}$/.test(digest))))
+  if (
+    paths &&
+    (!paths.length ||
+      paths.some(
+        ([path, digest]) => !path || path.startsWith("/") || path.includes("\\") || !/^[0-9a-f]{64}$/.test(digest),
+      ))
+  )
     throw new TypeError("Expected source paths and SHA-256 digests.")
   return {
     ...(paths && { sourceSha256: await hash(paths) }),

@@ -131,17 +131,10 @@ function axisTile(options: AxisTile, horizontal: boolean) {
     )
     return Object.freeze([pending])
   }
-  return placeTile(props, horizontal, spacing({ n, d, span, size, gap, align }), 0, size !== undefined)
+  return placeTile(props, horizontal, spacing({ n, d, span, size, gap, align }), 0)
 }
 
-function placeTile(
-  props: TileProps,
-  horizontal: boolean,
-  layout: ReturnType<typeof spacing>,
-  origin: number,
-  sized = true,
-) {
-  if (!layout.n && sized) return Object.freeze([])
+function placeTile(props: TileProps, horizontal: boolean, layout: ReturnType<typeof spacing>, origin: number) {
   if (horizontal) return tile({ ...props, x: (props.x ?? 0) + layout.offset - origin }, layout.n, 1, layout.d, 0)
   return tile({ ...props, y: (props.y ?? 0) + layout.offset - origin }, 1, layout.n, 0, layout.d)
 }

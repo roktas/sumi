@@ -30,7 +30,8 @@ return function(root)
 		pattern = "svgx",
 		callback = function(event)
 			local buf = event.buf
-			local path = vim.api.nvim_buf_get_name(buf)
+			local raw = vim.api.nvim_buf_get_name(buf)
+			local path = vim.fs.normalize(vim.uv.fs_realpath(raw) or raw)
 			if not vim.startswith(path, root .. "/") or vim.api.nvim_buf_get_commands(buf, {}).SvgxFormat then
 				return
 			end
@@ -98,6 +99,10 @@ return function(root)
 				}, { bufnr = buf })
 			end
 			local function invoke(action, callback)
+				if not vim.uv.fs_stat(tools) then
+					vim.notify("Build Sumi or install @elifba/sumi in this workspace.", vim.log.levels.ERROR)
+					return nil
+				end
 				local text = table.concat(vim.api.nvim_buf_get_lines(buf, 0, -1, false), "\n") .. "\n"
 				return vim.system(
 					{ "node", tools, action, "--stdin", vim.api.nvim_buf_get_name(buf) },
@@ -106,7 +111,11 @@ return function(root)
 				)
 			end
 			local function format()
-				local result = invoke("format"):wait()
+				local handle = invoke("format")
+				if not handle then
+					return
+				end
+				local result = handle:wait()
 				if result.code ~= 0 then
 					return vim.notify(result.stderr, vim.log.levels.ERROR)
 				end
@@ -137,8 +146,8 @@ return function(root)
 									line:sub(#file + 1):match("^:(%d+):(%d+): (.*) %[(%w+)/")
 								if row then
 									table.insert(items, {
-										lnum = tonumber(row) - 1,
-										col = tonumber(col) - 1,
+										lnum = math.max(0, tonumber(row) - 1),
+										col = math.max(0, tonumber(col) - 1),
 										severity = level == "Error" and vim.diagnostic.severity.ERROR
 											or vim.diagnostic.severity.WARN,
 										source = "oxlint",

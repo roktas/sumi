@@ -152,7 +152,7 @@ export class Path {
   }
 
   length(tolerance = 0.001): number | null {
-    return lengths(this, tolerance / 4)?.total ?? null
+    return lengths(this, tolerance)?.total ?? null
   }
   bounds(): Rect {
     const p = this.#vertex(0).point
@@ -317,7 +317,8 @@ export class Path {
   }
 
   remove(ref: NodeRef): Path {
-    if (this.nodeCount === 1) throw new RangeError("Cannot remove the last node.")
+    if (this.nodeCount === 1 || (this.closed && this.nodeCount <= 2))
+      throw new RangeError("Cannot remove the last node.")
     const i = this.#index(ref),
       previous = (i + this.nodeCount - 1) % this.nodeCount
     const v = this.#vertex(previous),

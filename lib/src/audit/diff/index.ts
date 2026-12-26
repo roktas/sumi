@@ -8,11 +8,20 @@ import { type LockViolation, type SemanticDiff } from "./schema.js"
 
 export type Side = Readonly<{ snapshot: SceneSnapshot; provenance: Provenance | null }>
 type Options = { mode?: SemanticDiff["mode"]; locks?: readonly string[] }
+type ResourceComparison = {
+  geometryChanged: boolean
+  styleChanged: boolean
+  missingBaseline: boolean
+  missingNext: boolean
+  details: string[]
+}
 type Match = {
   motion: Motion
   ambiguous: boolean
   missing: boolean
   incomplete: boolean
+  resourceGeometryChanged: boolean
+  resources: ResourceComparison
 }
 
 export class BaselineError extends Error {
@@ -41,6 +50,7 @@ function index({ snapshot, provenance }: Side) {
     }
   }
   return {
+    snapshot,
     nodes,
     children,
     counts,
@@ -49,6 +59,50 @@ function index({ snapshot, provenance }: Side) {
   }
 }
 type Index = ReturnType<typeof index>
+
+function compareResources(
+  prev: SnapshotNode,
+  current: SnapshotNode,
+  aSnap: SceneSnapshot,
+  bSnap: SceneSnapshot,
+): ResourceComparison {
+  let geometryChanged = false
+  let styleChanged = false
+  let missingBaseline = false
+  let missingNext = false
+  const details: string[] = []
+  for (const key of ["mask", "clip-path"] as const) {
+    const aRef = prev.style[key] && prev.style[key] !== "none" ? prev.style[key] : null
+    const bRef = current.style[key] && current.style[key] !== "none" ? current.style[key] : null
+    if (!aRef && !bRef) continue
+    const label = key === "mask" ? "Mask changed." : "Clip path changed."
+    if (!aRef || !bRef) {
+      geometryChanged = true
+      styleChanged = true
+      details.push(label)
+      continue
+    }
+    const left = aSnap.resources?.[aRef]
+    const right = bSnap.resources?.[bRef]
+    if (left === undefined) missingBaseline = true
+    if (right === undefined) missingNext = true
+    if (left === undefined || right === undefined) continue
+    if (left === right) continue
+    const aRes = parseResource(left)
+    const bRes = parseResource(right)
+    if (aRes && bRes) {
+      if (aRes.geometry !== bRes.geometry) {
+        geometryChanged = true
+        details.push(label)
+      }
+      if (aRes.styles !== bRes.styles) styleChanged = true
+    } else {
+      geometryChanged = true
+      details.push(label)
+    }
+  }
+  return { geometryChanged, styleChanged, missingBaseline, missingNext, details }
+}
 
 function family(node: SnapshotNode) {
   return node.parent + "/" + node.tag
@@ -62,11 +116,15 @@ function matches(a: Index, b: Index) {
     if (!next) continue
     const missing = !measurable(prev)
     const incomplete = !measurable(next)
+    const res = compareResources(prev, next, a.snapshot, b.snapshot)
+    const motion = missing || incomplete ? { distance: 0, topology: false, deformed: false } : compare(prev, next)
     pairs.set(key, {
-      motion: missing || incomplete ? { distance: 0, topology: false, deformed: false } : compare(prev, next),
+      motion,
       ambiguous: false,
       missing,
       incomplete,
+      resourceGeometryChanged: res.geometryChanged,
+      resources: res,
     })
   }
   // Aggregate in reverse document order so a Lock covers every descendant, including named children.
@@ -80,6 +138,9 @@ function matches(a: Index, b: Index) {
       include(pair.motion, match.motion)
       pair.missing ||= match.missing
       pair.incomplete ||= match.incomplete
+      pair.resourceGeometryChanged ||= match.resourceGeometryChanged
+      pair.resources.missingBaseline ||= match.resources.missingBaseline
+      pair.resources.missingNext ||= match.resources.missingNext
     }
     const node = a.nodes.get(key)
     if (node && !node.id && (a.counts.get(family(node)) ?? 0) > 1) {
@@ -129,6 +190,9 @@ function guard(
   const prev = a.nodes.get(key)
   const pair = pairs.get(key)
   if (!prev || pair?.missing) throw new BaselineError(target)
+  const hashed = !!a.provenance && !!b.provenance
+  const geometryDrift = hashed && a.provenance?.geometryHash !== b.provenance?.geometryHash
+  if (pair?.resources.missingBaseline && (!hashed || geometryDrift)) throw new BaselineError(target)
   if (!pair || pair.motion.topology) {
     // A removed subtree has no matched descendants to carry missing baseline evidence.
     const subtree = new Set([key])
@@ -140,18 +204,11 @@ function guard(
   }
   if (!pair) return !prev.id && b.counts.has(family(prev)) ? "ambiguous" : "removed"
   if (pair.ambiguous) return "ambiguous"
-  if (pair.motion.topology) return "geometry-changed"
+  if (pair.motion.topology || pair.resourceGeometryChanged) return "geometry-changed"
   if (pair.motion.distance > 0.01 && !near(pair.motion.distance, 0.01))
     return pair.motion.deformed ? "geometry-changed" : "moved"
   if (pair.incomplete) return "incomplete"
-}
-
-function isJSONValue(value: unknown): value is JSONValue {
-  if (value === null || typeof value === "string" || typeof value === "boolean") return true
-  if (typeof value === "number") return Number.isFinite(value)
-  if (Array.isArray(value)) return value.every(isJSONValue)
-  if (typeof value === "object") return Object.values(value).every(isJSONValue)
-  return false
+  if (pair.resources.missingNext && (!hashed || geometryDrift)) return "incomplete"
 }
 
 function parseResource(raw: string): { geometry: string; styles: string } | undefined {
@@ -164,17 +221,21 @@ function parseResource(raw: string): { geometry: string; styles: string } | unde
       Object.hasOwn(parsed, "geometry") &&
       Object.hasOwn(parsed, "styles")
     ) {
-      const record: Record<string, unknown> = {}
-      for (const [k, v] of Object.entries(parsed)) record[k] = v
-      const geometry = record.geometry
-      const styles = record.styles
-      if (isJSONValue(geometry) && isJSONValue(styles))
-        return { geometry: canonical(geometry), styles: canonical(styles) }
+      const { geometry, styles } = parsed as { geometry: JSONValue; styles: JSONValue }
+      return { geometry: canonical(geometry), styles: canonical(styles) }
     }
   } catch {
     return undefined
   }
   return undefined
+}
+
+function canonicalServer(raw: string): string {
+  try {
+    return canonical(JSON.parse(raw) as JSONValue)
+  } catch {
+    return raw
+  }
 }
 
 function paint(node: SnapshotNode) {
@@ -203,6 +264,7 @@ export function checkLocks(previous: Side, next: Side, locks: readonly string[])
 }
 
 export function diff(previous: Side, next: Side, { mode = "baseline", locks = [] }: Options = {}): SemanticDiff {
+  if (!["variant", "baseline", "sequence", "inkscape"].includes(mode)) throw new TypeError("Invalid diff mode.")
   const a = index(previous),
     b = index(next)
   const pairs = matches(a, b)
@@ -233,56 +295,35 @@ export function diff(previous: Side, next: Side, { mode = "baseline", locks = []
     }
     const afterBounds = current.geometryBounds
     const delta = { stableKey, beforeBounds, afterBounds }
-    const { motion, missing, ambiguous } = pair
+    const { motion, missing, ambiguous, resources: res } = pair
     let missingPaint = false
-    let missingResource = false
-    let resourceGeometryChanged = false
-    let resourceStyleChanged = false
-    const resourceDetails: string[] = []
-    for (const key of ["mask", "clip-path"] as const) {
-      const aRef = prev.style[key] && prev.style[key] !== "none" ? prev.style[key] : null
-      const bRef = current.style[key] && current.style[key] !== "none" ? current.style[key] : null
-      if (!aRef && !bRef) continue
-      const label = key === "mask" ? "Mask changed." : "Clip path changed."
-      if (!aRef || !bRef) {
-        resourceGeometryChanged = true
-        resourceStyleChanged = true
-        resourceDetails.push(label)
-        continue
+    const missingResource = res.missingBaseline || res.missingNext
+    const resourceGeometryChanged = res.geometryChanged
+    const resourceStyleChanged = res.styleChanged
+    const resourceDetails = res.details
+    const styleKeys = new Set(Object.keys(prev.style))
+    for (const key of Object.keys(current.style)) styleKeys.add(key)
+    let changed = false
+    for (const key of styleKeys) {
+      if (typography.has(key) || key === "mask" || key === "clip-path") continue
+      const aVal = key === "filter" && prev.style[key] === "none" ? undefined : prev.style[key]
+      const bVal = key === "filter" && current.style[key] === "none" ? undefined : current.style[key]
+      if (bVal !== aVal) {
+        changed = true
+        break
       }
-      const left = previous.snapshot.resources?.[aRef]
-      const right = next.snapshot.resources?.[bRef]
-      if (left === undefined || right === undefined) {
-        missingResource = true
-        continue
-      }
-      if (left === right) continue
-      const aRes = parseResource(left)
-      const bRes = parseResource(right)
-      if (aRes && bRes) {
-        if (aRes.geometry !== bRes.geometry) {
-          resourceGeometryChanged = true
-          resourceDetails.push(label)
-        }
-        if (aRes.styles !== bRes.styles) resourceStyleChanged = true
-      } else {
-        resourceGeometryChanged = true
-        resourceDetails.push(label)
-      }
-    }
-    const changed = [...Object.keys(prev.style), ...Object.keys(current.style)].some((key) => {
-      if (typography.has(key) || key === "mask" || key === "clip-path") return false
-      const value = prev.style[key]
-      if (current.style[key] !== value) return true
-      if (!value?.startsWith("url(#") || (key !== "fill" && key !== "stroke")) return false
-      const left = previous.snapshot.paintServers?.[value]
-      const right = next.snapshot.paintServers?.[value]
+      if (!aVal?.startsWith("url(#") || (key !== "fill" && key !== "stroke")) continue
+      const left = previous.snapshot.paintServers?.[aVal]
+      const right = next.snapshot.paintServers?.[aVal]
       if (left === undefined || right === undefined) {
         missingPaint = true
-        return false
+        continue
       }
-      return left !== right
-    })
+      if (left !== right && canonicalServer(left) !== canonicalServer(right)) {
+        changed = true
+        break
+      }
+    }
     const styleChanged = changed || resourceStyleChanged
     style ||= styleChanged
     if (missing || ambiguous || pair.incomplete) {

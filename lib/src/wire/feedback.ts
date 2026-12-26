@@ -89,9 +89,14 @@ const directive = tagged("kind", {
   voice: object({ kind: oneOf("voice"), text: name }),
   pin: object({ kind: oneOf("pin"), item: oneOf("param", "scene", "finding", "variant", "frame"), ref: name }),
 })
-const variant: Guard<Variant> = (value): value is Variant => {
-  decodeVariant(value)
-  return true
+const variant: Guard<Variant> = (value, _path, diagnose): value is Variant => {
+  try {
+    decodeVariant(value)
+    return true
+  } catch (error) {
+    if (diagnose) throw error
+    return false
+  }
 }
 const schema = object(
   { schemaVersion: oneOf("sumi.feedback/1"), unit: oneOf("mm"), ...scope },

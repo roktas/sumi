@@ -1,6 +1,6 @@
 import * as M from "../math/index.js"
 import { Paper, Margin, convertUnit, type Unit } from "../canvas/index.js"
-import { decode, finite, list, name, object, type Decoded, type Guard } from "../core/codec.js"
+import { canonical, decode, finite, list, name, object, type Decoded, type Guard } from "../core/codec.js"
 import { place } from "../geometry/index.js"
 import { customPaper } from "./schema.js"
 
@@ -17,7 +17,7 @@ export type Numeric<K extends Kind = Kind> = Readonly<{
 }>
 type Choice<T extends string> = Readonly<{ kind: "enum"; default: T; choices: readonly T[] }>
 type PaperParam = Readonly<{ kind: "paper"; default: PaperValue; choices?: readonly PaperValue[] }>
-type Text = Readonly<{ kind: "text" | "font"; default: string; bounds?: Range }>
+type Text = Readonly<{ kind: "text" | "font"; default: string; range?: Range }>
 type Multiple<T extends string> = Readonly<{ kind: "choices"; choices: readonly T[]; default: readonly T[] }>
 type Numbers = Readonly<{ kind: "numbers"; default: readonly number[] }>
 type MarginParam = Readonly<{ kind: "margin"; default: readonly number[]; fields: readonly Numeric[] }>
@@ -51,7 +51,9 @@ type Input<T extends Param> = T extends PaperParam
           ? Margin
           : T extends Tuple<"ratio">
             ? number
-            : T["default"]
+            : T extends Tuple<"range">
+              ? readonly [number, number]
+              : T["default"]
 export type Inputs<S extends Schema> = Readonly<{ [K in keyof S]: Input<S[K]> }>
 
 function preset(value: string): value is keyof typeof Paper {
@@ -80,11 +82,27 @@ function unitFamily(kind: Kind): "length" | "angle" | "scalar" {
   return "scalar"
 }
 
+const segmenter = new Intl.Segmenter()
+
+function expandMargin<T>(items: readonly T[]): readonly [T, T, T, T] {
+  const a = items[0]
+  if (a === undefined) throw new RangeError("Expected one to four sides.")
+  const b = items[1] ?? a
+  const c = items[2] ?? a
+  const d = items[3] ?? b
+  return [a, b, c, d]
+}
+
 function accepts(field: Param, value: unknown, path: string): boolean {
   if (field.kind === "numbers") return list(finite)(value, path)
   if (field.kind === "margin") {
     if (!list(finite)(value, path) || value.length < 1 || value.length > 4) return false
-    return value.every((n) => n >= 0)
+    const slots = expandMargin(field.fields)
+    const values = expandMargin(value)
+    return values.every((n, i) => {
+      const slot = slots[i]
+      return n >= 0 && (!slot || accepts(slot, n, path))
+    })
   }
   if ("fields" in field) {
     if (!list(finite, field.fields.length)(value, path)) return false
@@ -103,7 +121,7 @@ function accepts(field: Param, value: unknown, path: string): boolean {
         return false
       const a = convert(start, Number(value[0]), "mm")
       const b = convert(end, Number(value[1]), "mm")
-      if (a > b) return false
+      if (!Number.isFinite(a) || !Number.isFinite(b) || a > b) return false
     }
     return value.every((n, i) => {
       const item = field.fields[i]
@@ -119,9 +137,9 @@ function accepts(field: Param, value: unknown, path: string): boolean {
       return name(value, path)
     case "text": {
       if (typeof value !== "string") return false
-      if (!field.bounds) return true
-      const length = Array.from(new Intl.Segmenter().segment(value)).length
-      return length >= field.bounds[0] && length <= field.bounds[1]
+      if (!field.range) return true
+      const length = Array.from(segmenter.segment(value)).length
+      return length >= field.range[0] && length <= field.range[1]
     }
     case "bool":
       return typeof value === "boolean"
@@ -137,6 +155,10 @@ function accepts(field: Param, value: unknown, path: string): boolean {
         (!field.range || (value >= field.range[0] && value <= field.range[1]))
       )
   }
+}
+
+export function validateField(field: Param, value: unknown, path: string): boolean {
+  return accepts(field, value, path)
 }
 
 function checked<T extends Param>(field: T): Readonly<T> {
@@ -193,7 +215,11 @@ export const param = Object.freeze({
       values.some((n) => !accepts(field, n, field.kind))
     )
       throw new TypeError("Expected distinct values for a numeric Param without a step.")
-    return checked({ ...field, choices: Object.freeze([...values]) })
+    return checked({
+      ...field,
+      choices: Object.freeze([...values]),
+      range: field.range ?? Object.freeze([Math.min(...values), Math.max(...values)] as const),
+    })
   },
   mm: numeric("mm"),
   cm: numeric("cm"),
@@ -213,14 +239,18 @@ export const param = Object.freeze({
       throw new TypeError("Expected distinct enum names.")
     return checked({ kind: "enum", default: value, choices: Object.freeze([...options]) })
   },
-  paper(value: Paper, options?: readonly Paper[]): PaperParam {
-    const sheets = options?.map(serialize)
+  paper(value: Stock, options?: readonly Stock[]): PaperParam {
+    const sheets = options?.map((item) => serialize(stock(item)))
     if (
       sheets &&
-      (!list(isPaper)(sheets, "paper") || new Set(sheets.map((sheet) => JSON.stringify(sheet))).size !== sheets.length)
+      (!list(isPaper)(sheets, "paper") || new Set(sheets.map((sheet) => canonical(sheet))).size !== sheets.length)
     )
       throw new TypeError("Expected distinct Paper choices.")
-    return checked({ kind: "paper", default: serialize(value), ...(sheets && { choices: Object.freeze(sheets) }) })
+    return checked({
+      kind: "paper",
+      default: serialize(stock(value)),
+      ...(sheets && { choices: Object.freeze(sheets) }),
+    })
   },
   choice,
   choices,
@@ -236,14 +266,27 @@ export const param = Object.freeze({
   numbers,
 })
 
-export function resolveParams<S extends Schema>(schema: S, overrides?: unknown): Values<S>
-export function resolveParams(schema: Schema, overrides: unknown = {}): Values<Schema> {
+const compiledCodecs = new WeakMap<
+  Schema,
+  { entries: readonly [string, Param][]; guard: Guard<Record<string, Param["default"] | undefined>> }
+>()
+function compileSchema(schema: Schema) {
+  const cached = Object.isFrozen(schema) ? compiledCodecs.get(schema) : undefined
+  if (cached) return cached
   const entries = Object.entries(schema)
   const fields = entries.map(([key, field]) => {
     const guard: Guard<Param["default"]> = (value, path): value is Param["default"] => accepts(field, value, path)
     return [key, guard] as const
   })
-  const values = decode(object({}, Object.fromEntries(fields)), overrides, "params")
+  const compiled = { entries, guard: object({}, Object.fromEntries(fields)) }
+  if (Object.isFrozen(schema)) compiledCodecs.set(schema, compiled)
+  return compiled
+}
+
+export function resolveParams<S extends Schema>(schema: S, overrides?: unknown): Values<S>
+export function resolveParams(schema: Schema, overrides: unknown = {}): Values<Schema> {
+  const { entries, guard } = compileSchema(schema)
+  const values = decode(guard, overrides, "params")
   return Object.freeze(
     Object.fromEntries(
       entries.map(([key, field]) => {
@@ -269,10 +312,10 @@ export function choices<const T extends string>(first: T, ...rest: T[]): Multipl
   const options = choice(first, ...rest)
   return checked({ kind: "choices", default: Object.freeze([first]), choices: options.choices })
 }
-export function text(value: string, bounds?: Range): Text {
-  if (bounds && (bounds.length !== 2 || !bounds.every(Number.isSafeInteger) || bounds[0] < 0 || bounds[0] > bounds[1]))
-    throw new RangeError("Invalid text bounds.")
-  return checked({ kind: "text", default: value, ...(bounds && { bounds: Object.freeze([...bounds] as const) }) })
+export function text(value: string, range?: Range): Text {
+  if (range && (range.length !== 2 || !range.every(Number.isSafeInteger) || range[0] < 0 || range[0] > range[1]))
+    throw new RangeError("Invalid text range.")
+  return checked({ kind: "text", default: value, ...(range && { range: Object.freeze([...range] as const) }) })
 }
 export function font(value: string): Text {
   return checked({ kind: "font", default: value })
@@ -331,8 +374,9 @@ export function hydrate(schema: Schema, values: Values<Schema>, unit: Unit = "mm
         }
         if (isNumericParam(field) && typeof value === "number") return [key, convert(field, value, unit)]
         if (field.kind === "margin" && Array.isArray(value)) {
-          const items = value.map((n: number, i: number) => {
-            const part = field.fields[i] ?? field.fields[0]
+          const slots = expandMargin(field.fields)
+          const items = expandMargin(value).map((n: number, i: number) => {
+            const part = slots[i]
             return part && isLength(part) ? convert(part, n, unit) : n
           })
           return [key, Margin(items)]

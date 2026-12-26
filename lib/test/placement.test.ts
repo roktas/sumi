@@ -279,7 +279,7 @@ test("Tile reports direct occupied indices across runs and includes starts on th
   assert.deepEqual(tileIndices(root, "col"), [1, 2, 3])
 })
 
-test("Tile doc callback attaches local guidance to selected placements only (X17)", () => {
+test("Tile doc callback attaches local guidance to selected placements only", () => {
   const drawing = SVG({
     canvas,
     children: Tile.X({

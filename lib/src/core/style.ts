@@ -112,7 +112,7 @@ function readRules(value: unknown, paintOnly: boolean): asserts value is StyleRu
     if (
       selector !== "*" &&
       !absoluteSelector(selector) &&
-      !/^#(?:\.\/|(?:\.\.\/)+)[a-zA-Z][a-zA-Z0-9-]*$/.test(selector)
+      (paintOnly || !/^#(?:\.\/|(?:\.\.\/)+)[a-zA-Z][a-zA-Z0-9-]*$/.test(selector))
     )
       throw new TypeError("Unsupported selector " + selector + ".")
     for (const [name, v] of Object.entries(block)) {

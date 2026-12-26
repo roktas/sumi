@@ -26,15 +26,20 @@ export type Saved = Decoded<typeof saved>
 
 export const minimum = { perpendicularPitch: 2, equalSpacing: 3, minInkClearance: 1 }
 
-export const constraint: Guard<Saved> = (value, path): value is Saved => {
-  if (!saved(value, path)) return false
+export const constraint: Guard<Saved> = (value, path, diagnose): value is Saved => {
+  if (!saved(value, path, diagnose)) return false
   if (value.relation === "perpendicularPitch" && value.nominal <= 0) return false
   const { id, targets } = value
   const required = minimum[value.relation]
   const count = targets.kind === "group" ? (targets.minCount ?? required) : required
-  if (targets.kind === "group") matches(targets.selector)
-  if (count < required) throw new TypeError("Invalid minCount for " + id + ".")
-  if (targets.keys && (new Set(targets.keys).size !== targets.keys.length || targets.keys.length < count))
-    throw new TypeError("Expected distinct keys for " + id + ".")
+  try {
+    if (targets.kind === "group") matches(targets.selector)
+    if (count < required) throw new TypeError("Invalid minCount for " + id + ".")
+    if (targets.keys && (new Set(targets.keys).size !== targets.keys.length || targets.keys.length < count))
+      throw new TypeError("Expected distinct keys for " + id + ".")
+  } catch (error) {
+    if (diagnose) throw error
+    return false
+  }
   return true
 }

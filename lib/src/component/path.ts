@@ -48,7 +48,7 @@ export function Path(options: PathProps | Lines | Contour): ElementNode | readon
   }
   if ("lines" in options) {
     const { lines, ...attrs } = options
-    if (!Array.isArray(lines) || "line" in options || "id" in options)
+    if (!Array.isArray(lines) || "line" in options || options.id !== undefined)
       throw new TypeError("Expected independent lines without a shared ID.")
     return Object.freeze(lines.map((line) => Path({ ...attrs, line })))
   }
@@ -68,5 +68,6 @@ type HatchProps = Omit<Lines, "lines"> & {
 } & ({ box: Rect; region?: never } | { region: Region; box?: never })
 export function Hatch({ box, region, angle, step, origin, limit, ...props }: HatchProps): readonly ElementNode[] {
   if ("lines" in props) throw new TypeError("Hatch supplies its own lines.")
+  if (box !== undefined && region !== undefined) throw new TypeError("Supply either box or region.")
   return Path({ ...props, lines: hatch(region ?? box, angle, step, origin, limit) })
 }

@@ -1,14 +1,14 @@
 import { canonical, finite, name, object, oneOf, type Decoded, type Guard } from "../core/codec.js"
-import { variantId } from "../matrix/schema.js"
+import { path as resourcePath, variantId } from "../matrix/schema.js"
 
-const drawing = object({ drawing: name })
-const matrix = object({ matrix: name }, { variantId })
-const svg = object({ svg: name })
+const drawing = object({ drawing: resourcePath })
+const matrix = object({ matrix: resourcePath }, { variantId })
+const svg = object({ svg: resourcePath })
 type Target = Decoded<typeof drawing> | Decoded<typeof matrix> | Decoded<typeof svg>
-export const target: Guard<Target> = (value, path): value is Target => {
+export const target: Guard<Target> = (value, key, diagnose): value is Target => {
   if (typeof value !== "object" || value === null) return false
-  if (Object.hasOwn(value, "matrix")) return matrix(value, path)
-  return Object.hasOwn(value, "svg") ? svg(value, path) : drawing(value, path)
+  if (Object.hasOwn(value, "matrix")) return matrix(value, key, diagnose)
+  return Object.hasOwn(value, "svg") ? svg(value, key, diagnose) : drawing(value, key, diagnose)
 }
 
 export const positive: Guard<number> = (value, path): value is number => finite(value, path) && value > 0
@@ -26,6 +26,8 @@ export function validateScope(packet: Scope, active?: Scope) {
   if (packet.surface === "diff" && !packet.target) throw new TypeError("Missing Diff target.")
   if (packet.surface === "matrix" && (!packet.target || !("matrix" in packet.target)))
     throw new TypeError("Missing Matrix target.")
+  if (packet.surface === "single" && packet.target && "matrix" in packet.target && !packet.target.variantId)
+    throw new TypeError("A single surface needs one Matrix cell.")
   if (
     active &&
     (packet.revision !== active.revision ||

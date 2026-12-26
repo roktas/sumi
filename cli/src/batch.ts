@@ -7,7 +7,7 @@ import { render } from "./command/render.js"
 import { select, type Selected } from "./prepare.js"
 import { detail, Failure } from "./error.js"
 import { load, type Sources } from "./loader/index.js"
-import { aggregate, install, preflight, response, type Item } from "./output.js"
+import { aggregate, install, preflight, response, sourceIds, type Item } from "./output.js"
 import type { Options } from "./parse.js"
 
 function destinations(dir: string, selections: Selected[], { overwrite, format }: Options, files: Sources): string[] {
@@ -28,7 +28,8 @@ function destinations(dir: string, selections: Selected[], { overwrite, format }
         throw new Failure("output-error", `${variantId} needs ${file.length} bytes. The limit is 255.`, 6)
       return join(dir, file)
     })
-    for (const path of paths) preflight(path, overwrite, files)
+    const ids = sourceIds(files)
+    for (const path of paths) preflight(path, overwrite, files, ids)
     return paths
   } catch (error) {
     if (error instanceof Failure) throw error

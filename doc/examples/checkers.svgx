@@ -29,7 +29,7 @@ SVG(
       },
     },
   },
-  (_, s) => {
+  (_, s, { canvas }) => {
     const cell = (col: number, row: number) => (
       <rect
         x={margin}
@@ -59,7 +59,7 @@ SVG(
 
     return (
       <>
-        <rect width={size} height={size} fill={s.frame} stroke={s.dark} />
+        <rect {...inset(canvas.inner, 0.5)} fill={s.frame} stroke={s.dark} />
         <rect
           x={margin}
           y={margin}

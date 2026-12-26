@@ -135,7 +135,7 @@ function render(
   if (inline) {
     const inner: string[] = [open]
     for (const child of content(node, rules)) {
-      if (child.kind === "style") inner.push("  <style>" + escape(child.text) + "  </style>")
+      if (child.kind === "style") inner.push("<style>" + escape(child.text) + "</style>")
       else render(child, prefix, true, inner)
     }
     inner.push("</" + tag + ">")

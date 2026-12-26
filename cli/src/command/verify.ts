@@ -11,12 +11,12 @@ import {
   type Policy,
   type CellInspection,
 } from "@elifba/sumi/audit"
-import { detail, Failure } from "../error.js"
+import { checkVersion, detail, Failure } from "../error.js"
 import { load, source as readSource, type Sources } from "../loader/index.js"
 import { install, response } from "../output.js"
 import type { Options } from "../parse.js"
 import { rebase } from "../variant.js"
-import { prepare, type Prepared, type Selected } from "../prepare.js"
+import { prepare, reopen, type Prepared, type Selected } from "../prepare.js"
 import { guards } from "../lock.js"
 
 function invalid(error: unknown): never {
@@ -26,7 +26,9 @@ function invalid(error: unknown): never {
 
 function saved(path: string, files: Sources): readonly SceneCheck[] {
   try {
-    return decodeChecks(JSON.parse(readSource(path, files)))
+    const data: unknown = JSON.parse(readSource(path, files))
+    checkVersion(data, "checks")
+    return decodeChecks(data)
   } catch (error) {
     invalid(error)
   }
@@ -43,7 +45,7 @@ async function requested(path: string | undefined, files: Sources): Promise<Poli
 async function singleSource(options: Options, version: string) {
   return /\.svg$/i.test(options.input)
     ? {
-        ...(await (await import("../prepare.js")).reopen(options)),
+        ...(await reopen(options)),
         selection: { params: {}, style: {}, rules: {}, profile: null },
         checks: [],
         policy: undefined,
@@ -168,6 +170,7 @@ export async function verification(options: Options, version: string, batch?: re
       cells: entries,
       complete: !locks.removed && entries.every((row) => row.complete),
       setFindings: batch ? whole(entries.map((row) => row.inspection)) : [],
+      setChecks: policy.checks,
     }
   }
   async function fix(shared: boolean) {

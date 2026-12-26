@@ -6,7 +6,6 @@ SVG(
   {
     size: [150, 100],
     unit: "px",
-    "shape-rendering": "crispEdges",
     params: {},
     style: { ink: color("purple"), tint: color("#f8e6f8"), rim: color("blue") },
     profiles: { dark: { ink: "#e5c39c", tint: "#2c251e", rim: "#60a5fa" } },

@@ -54,5 +54,27 @@ export function decodeDiff(value: unknown): SemanticDiff {
     throw new TypeError("Inconsistent Lock verdict.")
   if (result.unresolved.length && !result.lockViolations.length && result.verdict !== "incomplete")
     throw new TypeError("Expected incomplete coverage.")
+  if (
+    result.verdict === "identical" &&
+    (result.sizeDiff ||
+      result.moved.length ||
+      result.geometryChanged.length ||
+      result.styleOnlyChanged.length ||
+      result.added.length ||
+      result.removed.length ||
+      result.sameGeometry === false ||
+      result.sameStyle === false)
+  )
+    throw new TypeError("Inconsistent identical verdict.")
+  if (
+    result.verdict === "style-only" &&
+    (result.sizeDiff ||
+      result.moved.length ||
+      result.geometryChanged.length ||
+      result.added.length ||
+      result.removed.length ||
+      result.sameGeometry === false)
+  )
+    throw new TypeError("Inconsistent style-only verdict.")
   return result
 }

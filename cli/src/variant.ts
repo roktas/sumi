@@ -1,7 +1,7 @@
 import { decodeVariant, type Provenance, type Variant } from "@elifba/sumi/matrix"
 import { realpathSync } from "node:fs"
 import { dirname, isAbsolute, relative, sep } from "node:path"
-import { Failure, detail } from "./error.js"
+import { checkVersion, Failure, detail } from "./error.js"
 import { source, type Sources } from "./loader/resolve.js"
 
 export function local(base: string, path: string): string {
@@ -32,15 +32,7 @@ export function readJSON(input: string, files: Sources): unknown {
 
 export function variant(value: unknown): Variant {
   try {
-    if (
-      value &&
-      typeof value === "object" &&
-      "schemaVersion" in value &&
-      typeof value.schemaVersion === "string" &&
-      value.schemaVersion.startsWith("sumi.variant/") &&
-      value.schemaVersion !== "sumi.variant/1"
-    )
-      throw new Failure("unsupported-version", "Unsupported Variant version.")
+    checkVersion(value, "variant")
     return decodeVariant(value)
   } catch (error) {
     if (error instanceof Failure) throw error

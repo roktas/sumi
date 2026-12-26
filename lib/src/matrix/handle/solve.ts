@@ -6,7 +6,7 @@ import { apply, inverse, type Point } from "../../geometry/index.js"
 import { locate } from "../../scene/handle.js"
 import { viewport } from "../../scene/transform.js"
 import { isParametric, type ParametricDrawing } from "../drawing.js"
-import type { Cell, Matrix } from "../expand.js"
+import { isMatrix, type Cell, type Matrix } from "../expand.js"
 import { bindings, point } from "./index.js"
 import { isNumericParam, resolveParams, snap, type Schema, type Values } from "../param.js"
 import { parameter } from "../schema.js"
@@ -51,15 +51,16 @@ function complete(schema: Schema, values: Params): Params {
   return decoded
 }
 
-// A drag keeps its revision and original cell. Resolve edits and exclusions again for each preview.
-const selections = new WeakMap<Matrix, { revision: string; cell: Cell }>()
+// A drag keeps its revision and expanded cells. Resolve edits and exclusions again for each preview.
+const selections = new WeakMap<Matrix, { revision: string; cells: Map<string, Cell> }>()
 function selectedCell(matrix: Matrix, variantId: string, revision: string) {
-  const previous = selections.get(matrix)
-  if (previous?.revision === revision && previous.cell.variantId === variantId) return previous.cell
-  const cell = matrix.expand().cells.find((entry) => entry.variantId === variantId)
-  if (cell) selections.set(matrix, { revision, cell })
-  else selections.delete(matrix)
-  return cell
+  if (!isMatrix(matrix)) throw new TypeError("Invalid Matrix.")
+  let previous = selections.get(matrix)
+  if (previous?.revision !== revision) {
+    previous = { revision, cells: new Map(matrix.expand().cells.map((entry) => [entry.variantId, entry])) }
+    selections.set(matrix, previous)
+  }
+  return previous.cells.get(variantId)
 }
 
 export function solveHandle<S extends Schema = Schema>(
@@ -83,7 +84,14 @@ export function solveHandle(
   const current = target.params ? complete(schema, target.params) : initial
   const previous = { revision, status: "unchanged", params: current } as const
   const cancelled = { revision, status: "cancelled", params: current } as const
-  const selection = cell?.resolve()
+  let selection: ReturnType<Cell["resolve"]> | undefined
+  let handle: ReturnType<typeof find>
+  try {
+    selection = cell?.resolve()
+    handle = find(render(initial), id)
+  } catch {
+    return cancelled
+  }
   function render(params: Params): Document {
     if (target.drawing) {
       if (!isParametric(target.drawing)) throw new TypeError("Invalid Drawing.")
@@ -101,7 +109,6 @@ export function solveHandle(
       }),
     )
   }
-  const handle = find(render(initial), id)
   if (!handle) return cancelled
   const binding = bindings.get(handle.data)
   if (!binding) return cancelled

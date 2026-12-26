@@ -8,6 +8,7 @@ export class UnknownWidthError extends RangeError {
   override readonly name = "UnknownWidthError"
 }
 export function pitch(lines: readonly Stroke[], basis: "centerline" | "ink" = "centerline"): number[] {
+  if (basis !== "centerline" && basis !== "ink") throw new TypeError("Invalid pitch basis.")
   if (!lines.length) return []
   let length = 0,
     nx = 0,

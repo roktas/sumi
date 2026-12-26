@@ -201,20 +201,41 @@ export async function inspect(options: Options, sumiVersion: string, selected?: 
     try {
       if (isMatrix(definition)) {
         const expansion = definition.expand()
-        const schemas: Record<string, Param> = Object.create(null)
+        const filter: Record<string, Param["default"] | null> = {}
+        const schemas = new Map<string, Param[]>()
         for (const cell of expansion.cells) {
           for (const [key, field] of Object.entries(cell.params)) {
-            if (!Object.hasOwn(schemas, key)) schemas[key] = field
+            let list = schemas.get(key)
+            if (!list) schemas.set(key, (list = []))
+            list.push(field)
           }
         }
-        const filter: Record<string, Param["default"] | null> = {}
         for (const [key, raw] of Object.entries(options.params)) {
-          const field = schemas[key]
-          if (!field && !Object.hasOwn(expansion.axes, key) && key !== "drawing" && key !== "part")
+          if (key === "drawing" && expansion.kind !== "collection")
+            throw new Failure("invalid-input", "Use drawing only with a collection Matrix.")
+          if (key === "part" && expansion.kind !== "assembly")
+            throw new Failure("invalid-input", "Use part only with an assembly Matrix.")
+          const fields = schemas.get(key)
+          if (!fields && !Object.hasOwn(expansion.axes, key) && key !== "drawing" && key !== "part")
             throw new Failure("invalid-input", `Unknown Matrix field ${key}.`)
-          const parsed = key === "drawing" || key === "part" ? raw : parseValue(field, raw, options.jsonEdits)
-          if (field && expansion.cells.every((cell) => Object.hasOwn(cell.params, key)))
-            resolveParams({ [key]: field }, { [key]: parsed })
+          const parsed =
+            (key === "drawing" || key === "part") && !options.jsonEdits
+              ? raw
+              : parseValue(fields?.[0], raw, options.jsonEdits)
+          if ((key === "drawing" || key === "part") && typeof parsed !== "string")
+            throw new Failure("invalid-input", `Expected a string for ${key}.`)
+          if (
+            fields &&
+            !fields.some((field) => {
+              try {
+                resolveParams({ [key]: field }, { [key]: parsed })
+                return true
+              } catch {
+                return false
+              }
+            })
+          )
+            throw new Failure("invalid-input", `Invalid value for Matrix field ${key}.`)
           filter[key] = parsed
         }
         const requestedProfile = options.profile
@@ -289,7 +310,7 @@ export async function inspect(options: Options, sumiVersion: string, selected?: 
   const scene = Scene(tree)
   if (query === "doc" || query.startsWith("doc(")) {
     try {
-      const key = query === "doc" ? undefined : /^doc\((.+)\)$/.exec(query)?.[1]
+      const key = query === "doc" ? undefined : /^doc\((.+)\)$/.exec(query)?.[1]?.trim()
       if (query !== "doc" && !key) throw new TypeError("Expected a documentation target.")
       const entries = scene.doc(key)
       const modules = source ? (await loadDoc()).preambles(files) : []

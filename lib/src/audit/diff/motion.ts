@@ -39,11 +39,12 @@ export function measurable(node: SnapshotNode): boolean {
       return node.points.length === 2
     case "polygon":
     case "polyline":
-      return node.points.length >= 2
+      return (!node.geometryBounds && !node.points.length) || node.points.length >= 2
     case "path":
       return !node.geometryBounds || !!node.segments?.length
     case "text":
     case "tspan":
+    case "textPath":
     case "use":
       return node.points.length === 1
     default:
@@ -90,7 +91,7 @@ export function compare(a: SnapshotNode, b: SnapshotNode): Motion {
       point(p.arc.v, q.arc.v, true)
     }
   }
-  if (a.tag === "text" || a.tag === "tspan") {
+  if (a.tag === "text" || a.tag === "tspan" || a.tag === "textPath") {
     const prev = a.geometryBounds,
       next = b.geometryBounds
     if (prev && next) {

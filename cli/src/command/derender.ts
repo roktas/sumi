@@ -11,7 +11,10 @@ export async function derender(options: Options): Promise<object> {
   const xml = await readSVG(input, files)
   let tsx: string
   try {
-    tsx = decompile(xml, options)
+    tsx = decompile(xml, {
+      ...(options.target !== undefined && { target: options.target }),
+      ...(options.keep && { keep: options.keep }),
+    })
   } catch (error) {
     throw new Failure("invalid-input", detail(error))
   }

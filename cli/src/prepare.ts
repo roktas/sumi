@@ -9,7 +9,6 @@ import {
   preRender,
   resolveParams,
   resolveStyle,
-  renderSVG,
   provenance as buildProvenance,
   type PreRender,
   type Cell,
@@ -136,7 +135,7 @@ export function select(cell: Cell, edits?: Options, saved?: Selection): Selectio
 }
 
 export type Prepared = {
-  tree: PreRender & { svg: string }
+  tree: PreRender
   provenance: Provenance
   files: Sources
   selection: Selection
@@ -181,7 +180,7 @@ export async function prepare(
     if (error instanceof Failure) throw error
     throw new Failure(saved && !reference?.root ? "replay-mismatch" : "invalid-input", detail(error))
   }
-  let base = process.cwd()
+  let base = reference?.root ?? process.cwd()
   if (output && !options.fix) {
     try {
       base = realpathSync(dirname(output))
@@ -189,6 +188,9 @@ export async function prepare(
       throw new Failure("output-error", detail(error), 6)
     }
   }
+  const sourcePaths = new Map(Array.from(files, ([file, digest]) => [local(dirname(entry), file), digest]))
+  const targetPath = local(base, entry)
+  const combinedFiles = saved ? new Map([...files, ...records]) : files
 
   async function build(edits?: Options, repair?: { before: Selection; patch: Patch }): Promise<Prepared> {
     const precision = edits?.precision ?? saved?.precision ?? 4
@@ -253,33 +255,37 @@ export async function prepare(
     }
     if (!isDocument(drawing)) throw new Failure("invalid-input", "Expected an SVG Drawing.")
     try {
-      const tree = renderSVG(drawing, { precision })
-      const sources = new Map(Array.from(files, ([file, digest]) => [local(dirname(entry), file), digest]))
+      const tree = preRender(drawing, { precision })
       const selection = { params, profile, style, rules }
       const provenance = {
         ...(cell
-          ? { matrix: local(base, entry), variantId: cell.variantId, renderOrderIndex: cell.renderOrderIndex }
-          : { drawing: local(base, entry) }),
-        ...(await buildProvenance(tree, selection, { sources, ...(cell && { variantId: cell.variantId }) })),
+          ? { matrix: targetPath, variantId: cell.variantId, renderOrderIndex: cell.renderOrderIndex }
+          : { drawing: targetPath }),
+        ...(await buildProvenance(tree, selection, {
+          sources: sourcePaths,
+          ...(cell && { variantId: cell.variantId }),
+        })),
         sumiVersion,
       }
-      const repaired =
-        repair &&
-        decodeVariant({
-          schemaVersion: "sumi.variant/1",
-          precision,
-          ...selection,
-          provenance,
-          ...("matrix" in provenance
-            ? { matrix: provenance.matrix, variantId: provenance.variantId }
-            : { drawing: provenance.drawing }),
-        })
+      let cachedVariant: Variant | undefined
       return {
         tree,
         provenance,
-        ...(repaired && { variant: repaired }),
+        ...(repair && {
+          get variant() {
+            return (cachedVariant ??= decodeVariant({
+              schemaVersion: "sumi.variant/1",
+              precision,
+              ...selection,
+              provenance,
+              ...("matrix" in provenance
+                ? { matrix: provenance.matrix, variantId: provenance.variantId }
+                : { drawing: provenance.drawing }),
+            }))
+          },
+        }),
         ...(saved && { saved }),
-        files: saved ? new Map([...files, ...records]) : files,
+        files: combinedFiles,
         selection,
         schema: cell?.params ?? (isParametric(definition) ? definition.params : {}),
         styleSchema: cell?.style ?? (isParametric(definition) ? definition.style : {}),

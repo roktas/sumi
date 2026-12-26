@@ -34,7 +34,12 @@ function position(value: Point): Point {
   return Object.freeze({ ...decode(point, value) })
 }
 
-function guideOf({ from, to, curve }: NonNullable<HandleData["guide"]>) {
+function guideOf(raw: NonNullable<HandleData["guide"]>) {
+  if (typeof raw !== "object" || raw === null) throw new TypeError("Invalid Handle guide.")
+  const keys = Object.keys(raw)
+  if (keys.some((key) => key !== "from" && key !== "to" && key !== "curve"))
+    throw new TypeError("Unknown Handle guide property.")
+  const { from, to, curve } = raw
   const edge = { from: position(from), to: position(to) }
   if (curve === undefined) return Object.freeze(edge)
   if (curve.kind === "quadratic") {

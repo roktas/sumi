@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join, relative, sep } from "node:path"
+import { dirname, isAbsolute, join, relative, sep } from "node:path"
 import { setImmediate } from "node:timers/promises"
 import { Failure, detail } from "../error.js"
 import { inside } from "./resolve.js"
@@ -11,7 +11,12 @@ export async function revision<T>(
   ref: string,
   read: (entry: string, root: string) => Promise<T>,
 ): Promise<T> {
-  const entry = realpathSync(input)
+  let entry: string
+  try {
+    entry = realpathSync(input)
+  } catch (error) {
+    throw new Failure("input-read-error", detail(error), 6)
+  }
   const cwd = dirname(entry)
   const env = { ...process.env }
   for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX"]) delete env[key]
@@ -33,7 +38,8 @@ export async function revision<T>(
   const repo = realpathSync(git("rev-parse", "--show-toplevel"))
   const commit = git("rev-parse", "--verify", "--end-of-options", ref + "^{commit}")
   const path = relative(repo, entry)
-  if (!path || path.startsWith(".." + sep)) throw new Failure("missing-baseline", "Entry outside the repository.")
+  if (!path || isAbsolute(path) || path === ".." || path.startsWith(".." + sep))
+    throw new Failure("missing-baseline", "Entry outside the repository.")
   const temp = realpathSync(mkdtempSync(join(tmpdir(), "sumi.")))
   const root = join(temp, "tree")
   const controller = new AbortController()

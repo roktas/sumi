@@ -12,6 +12,7 @@ type Cell = {
 type Review = {
   cells: readonly Cell[]
   setFindings: readonly Finding[]
+  setChecks?: readonly Check[]
   complete: boolean
 }
 type Suggestion = NonNullable<Finding["suggest"]>[number]
@@ -20,7 +21,9 @@ type Candidate = { index: number; finding: Finding; suggestion: Suggestion }
 function writes(cells: Review["cells"], candidates: readonly Candidate[], shared: boolean) {
   const edits = candidates.map(({ index, finding, suggestion }) => {
     const owner = cells[index]
-    const ids = owner ? [owner.id] : Array.from(new Set(finding.targets.map((target) => target.split(/[#/]/, 1)[0])))
+    const ids = owner
+      ? [owner.id]
+      : Array.from(new Set(finding.targets.map((target) => target.split(/[#/]/, 1)[0]).filter(Boolean)))
     return { variantId: ids.length === 1 ? ids[0] : undefined, patch: suggestion.patch }
   })
   return combine(
@@ -38,6 +41,8 @@ function covered(original: readonly Finding[], results: readonly Finding[]) {
       return (
         prior?.checkId === f.checkId &&
         f.status !== "needs-dom" &&
+        !(prior.status === "pass" && f.status !== "pass") &&
+        !(prior.status === "warn" && f.status === "warn" && prior.id !== f.id) &&
         (f.status !== "fail" || (prior.status === "fail" && prior.id === f.id))
       )
     })
@@ -68,7 +73,8 @@ function proves(before: Review, after: Review, candidates: readonly Candidate[])
       const current = (after.cells[index]?.findings ?? after.setFindings).find((f) => f.checkId === finding.checkId)
       if (!current) return false
       if (current.status === "pass") return true
-      const check = before.cells[Math.max(0, index)]?.checks.find((item) => item.id === finding.checkId)
+      const ownerChecks = index < 0 ? (before.setChecks ?? []) : (before.cells[index]?.checks ?? [])
+      const check = ownerChecks.find((item) => item.id === finding.checkId)
       const a = finding.measured,
         b = current.measured
       return (

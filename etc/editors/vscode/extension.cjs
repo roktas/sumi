@@ -3,7 +3,7 @@ const { execFile } = require("node:child_process")
 const { existsSync } = require("node:fs")
 const { join } = require("node:path")
 
-function invoke(document, action) {
+function invoke(document, action, token) {
   const cwd = vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath
   if (!cwd) throw new Error("Open the folder that contains the SVGX project.")
   const tools = [".local/var/js/node_modules/@elifba/sumi", "node_modules/@elifba/sumi", ".local/var/js/build"]
@@ -17,11 +17,15 @@ function invoke(document, action) {
       [tools, action, "--stdin", document.fileName],
       { cwd, timeout: 5000, maxBuffer: 32 * 1024 * 1024 },
       (error, stdout, stderr) => {
+        disposable?.dispose()
         if (error && !(action === "lint" && error.code === 1)) reject(new Error(stderr || error.message))
         else resolve(stdout)
       },
     )
-    child.stdin.on("error", reject)
+    const disposable = token?.onCancellationRequested(() => child.kill())
+    child.stdin.on("error", (error) => {
+      if (error.code !== "EPIPE") reject(error)
+    })
     child.stdin.end(document.getText())
   })
 }
@@ -40,7 +44,7 @@ exports.activate = function (context) {
         if (!line.startsWith(document.fileName + ":")) continue
         const match = /^:(\d+):(\d+): (.*) \[(\w+)\//.exec(line.slice(document.fileName.length))
         if (!match) continue
-        const pos = new vscode.Position(Number(match[1]) - 1, Number(match[2]) - 1)
+        const pos = new vscode.Position(Math.max(0, Number(match[1]) - 1), Math.max(0, Number(match[2]) - 1))
         const range = document.getWordRangeAtPosition(pos) ?? new vscode.Range(pos, pos)
         const severity = match[4] === "Error" ? vscode.DiagnosticSeverity.Error : vscode.DiagnosticSeverity.Warning
         const diagnostic = new vscode.Diagnostic(range, match[3], severity)
@@ -57,18 +61,23 @@ exports.activate = function (context) {
   context.subscriptions.push(
     diagnostics,
     vscode.languages.registerDocumentFormattingEditProvider(selector, {
-      async provideDocumentFormattingEdits(document) {
+      async provideDocumentFormattingEdits(document, _options, token) {
         const version = document.version
         const input = document.getText()
-        const output = await invoke(document, "format")
-        return document.isClosed || version !== document.version || output === input
-          ? []
-          : [
-              vscode.TextEdit.replace(
-                new vscode.Range(document.positionAt(0), document.positionAt(input.length)),
-                output,
-              ),
-            ]
+        try {
+          const output = await invoke(document, "format", token)
+          return token.isCancellationRequested || document.isClosed || version !== document.version || output === input
+            ? []
+            : [
+                vscode.TextEdit.replace(
+                  new vscode.Range(document.positionAt(0), document.positionAt(input.length)),
+                  output,
+                ),
+              ]
+        } catch (error) {
+          if (!token.isCancellationRequested) vscode.window.showErrorMessage(error.message)
+          return []
+        }
       },
     }),
     vscode.workspace.onDidOpenTextDocument(lint),

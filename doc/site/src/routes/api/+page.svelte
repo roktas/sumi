@@ -20,12 +20,15 @@
   })
 
   function ensurePlayground() {
-    pending ??= Promise.all([import("#lib/examples.json"), import("#lib/editor.svelte")]).then(
-      ([examplesMod, editorMod]) => {
+    pending ??= Promise.all([import("#lib/examples.json"), import("#lib/editor.svelte")])
+      .then(([examplesMod, editorMod]) => {
         loadedExamples = examplesMod.default
         Editor = editorMod.default
-      },
-    )
+      })
+      .catch((error) => {
+        pending = undefined
+        throw error
+      })
     return pending
   }
 

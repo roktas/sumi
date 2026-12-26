@@ -243,8 +243,8 @@ observed `sensitivity` effect comes from a direct binding.
 
 `inspect INPUT excluded [--set NAME=VALUE] [--profile NAME]` reports excluded combinations and their reasons for a
 Matrix or evaluates `exclude` for a parametric Drawing. With filters on a Matrix, it returns both matching `included`
-variant IDs and matching `excluded` `{ row, reason }` entries. Reject `--matrix`, `--variant`, and `--style` on
-`excluded`.
+variant IDs and matching `excluded` `{ row, reason }` entries. Restrict `drawing` filters to `collection` matrices and
+`part` filters to `assembly` matrices. Reject `--matrix`, `--variant`, and `--style` on `excluded`.
 
 `inspect INPUT inventory` returns the [physical inventory](protocol.md#spatial-predicates-and-physical-inventory) from
 `scene.inventory()`. An `"incomplete"` measurement does not change the exit code.

@@ -5,6 +5,14 @@ import { join } from "node:path"
 import { after, before, test } from "node:test"
 import { createRequire } from "node:module"
 import type { Browser, Page } from "playwright"
+import {
+  choiceValues,
+  fieldInputKind,
+  fieldKey,
+  parseForm,
+  type FieldMeta,
+  type StyleFieldMeta,
+} from "./src/lib/form.ts"
 
 const { chromium }: typeof import("playwright") = createRequire(import.meta.url)(
   "../../.local/var/js/node_modules/playwright",
@@ -73,9 +81,9 @@ test("Agent documents publish the skill, guides and runnable example sources tog
     else assert.ok(full.includes("#" + source.split("\n")[0]), file)
   }
   for (const [, target] of full.matchAll(/\]\(https:\/\/sumi\.alef\.tr\/([^)]+)\)/g))
-    assert.ok(read(target!).length, target)
+    assert.ok(read(target!.split("#")[0]!).length, target)
   const links = new Set([...index.matchAll(/\]\(https:\/\/sumi\.alef\.tr\/([^)]+)\)/g)].map((match) => match[1]!))
-  for (const link of links) assert.ok(read(link).length, link)
+  for (const link of links) assert.ok(read(link.split("#")[0]!).length, link)
   for (const file of globSync("*.svgx", { cwd: "doc/examples" })) {
     assert.ok(links.has("examples/" + file), file)
     assert.ok(full.includes(readFileSync(join("doc/examples", file), "utf8").trim()), file)
@@ -587,4 +595,97 @@ test("Favicon adapts the single S mark without modifying logo.svg", async () => 
   })
   assert.deepEqual(size, { w: 32, h: 32 })
   await page.close()
+})
+
+test("form helpers classify controls, validate values, and isolate param/style keys", () => {
+  const sheetField: FieldMeta = {
+    name: "sheet",
+    kind: "paper",
+    default: { name: "a4", width: 210, height: 297, unit: "mm" },
+    choices: [{ name: "a4", width: 210, height: 297, unit: "mm" }, "a5"],
+  }
+  const params: FieldMeta[] = [
+    { name: "flag", kind: "bool", default: false },
+    { name: "mode", kind: "choice", default: "a", choices: ["a", "b"] },
+    { name: "enumPick", kind: "enum", default: "x", choices: ["x", "y"] },
+    { name: "tags", kind: "choices", default: ["p"], choices: ["p", "q"] },
+    sheetField,
+    { name: "freeSheet", kind: "paper", default: "a4" },
+    { name: "step", kind: "num", default: 2, choices: [2, 4, 8] },
+    { name: "count", kind: "int", default: 3, range: [1, 5] },
+    { name: "gap", kind: "mm", default: 2.5, range: [0, 10] },
+    { name: "label", kind: "text", default: "hi", range: [1, 4] },
+    { name: "ink", kind: "color", default: "#112233" },
+    { name: "namedInk", kind: "color", default: "navy" },
+    { name: "emptyList", kind: "numbers", default: [] },
+    { name: "origin", kind: "point", default: [0, 0] },
+    { name: "pad", kind: "margin", default: [1, 2] },
+  ]
+  const styleFields: StyleFieldMeta[] = [{ name: "ink", kind: "color", light: "#000000", dark: "#ffffff" }]
+
+  assert.deepEqual(
+    params.map((field) => fieldInputKind(field)),
+    [
+      "checkbox",
+      "select",
+      "select",
+      "choices",
+      "select",
+      "text",
+      "select",
+      "number",
+      "number",
+      "text",
+      "color",
+      "text",
+      "compound",
+      "compound",
+      "compound",
+    ],
+  )
+  assert.equal(choiceValues(sheetField)[0]?.label, "a4 (210×297 mm)")
+  assert.equal(choiceValues(sheetField)[1]?.label, "a5")
+
+  const fd = new FormData()
+  fd.set(fieldKey("param", "flag"), "on")
+  fd.set(fieldKey("param", "mode"), "b")
+  fd.set(fieldKey("param", "enumPick"), "y")
+  fd.append(fieldKey("param", "tags"), "p")
+  fd.append(fieldKey("param", "tags"), "q")
+  fd.set(fieldKey("param", "sheet"), JSON.stringify({ name: "a4", width: 210, height: 297, unit: "mm" }))
+  fd.set(fieldKey("param", "freeSheet"), '{"name":"custom","width":100,"height":120,"unit":"mm"}')
+  fd.set(fieldKey("param", "step"), "4")
+  fd.set(fieldKey("param", "count"), "5")
+  fd.set(fieldKey("param", "gap"), "3.5")
+  fd.set(fieldKey("param", "label"), "ok")
+  fd.set(fieldKey("param", "ink"), "#abcdef")
+  fd.set(fieldKey("param", "namedInk"), "rebeccapurple")
+  fd.set(fieldKey("param", "emptyList"), "")
+  fd.set(fieldKey("param", "origin"), "1, 2")
+  fd.set(fieldKey("param", "pad"), "4, 5")
+
+  const ok = parseForm(params, styleFields, fd, { ink: "#00ff00" })
+  assert.equal(ok.ok, true)
+  assert.equal(ok.params.ink, "#abcdef")
+  assert.equal(ok.style.ink, "#00ff00")
+  assert.deepEqual(ok.params.freeSheet, { name: "custom", width: 100, height: 120, unit: "mm" })
+  assert.deepEqual(ok.params.emptyList, [])
+  assert.deepEqual(ok.params.origin, [1, 2])
+  assert.deepEqual(ok.params.pad, [4, 5])
+  assert.equal(ok.params.step, 4)
+
+  const badCount = new FormData()
+  for (const [k, v] of fd.entries()) badCount.append(k, v)
+  badCount.set(fieldKey("param", "count"), "6")
+  assert.equal(parseForm(params, styleFields, badCount, {}).ok, false)
+
+  const badLabel = new FormData()
+  for (const [k, v] of fd.entries()) badLabel.append(k, v)
+  badLabel.set(fieldKey("param", "label"), "toolong")
+  assert.equal(parseForm(params, styleFields, badLabel, {}).ok, false)
+
+  const badPaper = new FormData()
+  for (const [k, v] of fd.entries()) badPaper.append(k, v)
+  badPaper.set(fieldKey("param", "freeSheet"), "{broken")
+  assert.equal(parseForm(params, styleFields, badPaper, {}).ok, false)
 })

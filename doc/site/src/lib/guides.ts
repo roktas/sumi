@@ -5,7 +5,7 @@ export type Note = string | [term: string, description: string][]
 export type Section = {
   id?: string
   title: string
-  text: string
+  text?: string
   lead?: string[]
   notes?: Note[]
   code?: string
@@ -145,7 +145,6 @@ M.round(12.0004, 3)           // 12`,
     sections: [
       {
         title: "Dial Angles",
-        text: "Run these snippets in sequence in one SVGX file. Use degrees and subtract 90° for a dial with zero at the top.",
         id: "dial",
         lead: [
           "A dial starts at 300° and ends at 60°. The arithmetic midpoint is 180°, on the far side of the dial. `M.lerpAngle` follows the shorter turn. In **Parameters**, set **Fraction** to 0.5 and select **Run**. The needle should point straight up at 0°.",
@@ -172,7 +171,6 @@ M.round(12.0004, 3)           // 12`,
       },
       {
         title: "Bézier Curves",
-        text: "A quadratic Bézier has one control. A cubic has two. Insert a node into the cubic without changing its shape, then lift the node with its controls. Draw the result with <Path d={raised} />.",
         id: "arch",
         lead: [
           "The dashed curve is the original arch. Squares mark its edited nodes. The two circles control the tangent at the crown. Set **Rise** to 0 and select **Run**. The curves coincide. Raise the crown by 12 mm, then double **Step** to 12 mm to spread out the short marks.",
@@ -187,7 +185,6 @@ M.round(12.0004, 3)           // 12`,
       },
       {
         title: "Path Locations",
-        text: "Choose an edge parameter, a fraction of the full length or a distance. An extreme must be unique. For a tie, specify an edge and t.",
         id: "locations",
         lead: [
           "The midpoint of a Bézier parameter rarely divides the length in half. Use a straight but unevenly parameterized quadratic to see the difference.",
@@ -220,7 +217,6 @@ M.round(12.0004, 3)           // 12`,
       },
       {
         title: "Node Edits",
-        text: "Pull an interior point without splitting. Use smooth for aligned controls and symmetric for mirrored lengths. Read the new path after each edit.",
         id: "edits",
         lead: [
           "To keep the original two endpoints and the same number of edges, pull the curve at an interior location. The controls move to bring that location to the target. On an asymmetric curve the highest point can then occur elsewhere. Measure the result with `top()`.",
@@ -233,7 +229,6 @@ M.round(12.0004, 3)           // 12`,
       },
       {
         title: "Fit and Measure",
-        text: "Fit the curve and transform its crown by the same map. Test the residual in the output unit.",
         id: "fit",
         lead: [
           "Leave a 2 mm margin inside a 36 × 24 mm box. Fit the raised arch into that space and use the same transform for its crown. The drawing keeps its proportions. This arch touches the left and right edges of the inner box, with equal space above and below it.",
@@ -264,7 +259,6 @@ M.round(12.0004, 3)           // 12`,
       },
       {
         title: "Placed Paths",
-        text: "Read a second occurrence by stableKey. Correspondence follows the same edge and parameter, including through a rotated placement.",
         id: "placements",
         lead: [
           'A repeated letter can have several placements. Use the exact `stableKey` from the Scene to pick one. By default, `scene.path` measures in document millimeters. Pass `{ space: "local" }` to work in the definition’s coordinates.',
@@ -277,7 +271,6 @@ M.round(12.0004, 3)           // 12`,
       },
       {
         title: "Preview",
-        text: "Inspect both affected occurrences before changing their shared definition. End the SVGX file with sheet on its own line.",
         id: "preview",
         lead: [
           "Inspect both affected occurrences before changing their shared definition. End the SVGX file with `sheet` on its own line.",
@@ -364,7 +357,7 @@ scene.path("#line").bounds().width                   // 40`,
       },
       {
         title: "Check the Output",
-        text: "Check which rules ran. A successful verify with no Checks gives no evidence about spacing. Compare the two SVGs. Under diff.moved, #crown has dy = -2. Each tick has its own ID so diff can match it across both drawings. Use a browser for unresolved text bounds.",
+        text: "Check which Checks ran. A successful verify with no Checks gives no evidence about spacing. Compare the two SVGs. Under diff.moved, #crown has dy = -2. Each tick has its own ID so diff can match it across both drawings. Use a browser for unresolved text bounds.",
         language: "sh",
         code: "sumi render bezier.svgx --output original.svg\nsumi diff original.svg raised.svg",
       },

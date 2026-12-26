@@ -1,6 +1,17 @@
 <script lang="ts">
   import { Copy, Icon as AlefIcon, Picture, moveTab, theme } from "@elifba/alef-ui"
   import { originals, type Pair } from "./preview"
+  import {
+    choiceValue,
+    choiceValues,
+    fieldInputKind,
+    fieldKey,
+    fieldLabel,
+    isHexColor,
+    parseForm,
+    type FieldMeta,
+    type StyleFieldMeta,
+  } from "./form"
   import Icon from "./icon.svelte"
   import Code from "./code.svelte"
   import type { Token } from "./highlight"
@@ -8,19 +19,12 @@
   import { onMount, tick, untrack } from "svelte"
 
   type Example = (typeof import("./examples.json"))[number]
-  type ParamField = Example["params"][number] & {
-    options?: readonly string[]
-    step?: number
-  }
-  type StyleField = Example["style"][number] & {
-    options?: readonly string[]
-  }
 
   let { example, compact = false }: { example: Example; compact?: boolean } = $props()
   const id = $props.id()
   const original = untrack(() => example)
-  const paramFields = original.params as ParamField[]
-  const styleFields = original.style as StyleField[]
+  const paramFields = original.params as readonly FieldMeta[]
+  const styleFields = original.style as readonly StyleFieldMeta[]
   const initial = originals(original.name)
   const modes = ["light", "dark"] as const
   let edits = $state<Record<string, string | boolean | number>>({})
@@ -38,16 +42,17 @@
   let form = $state<HTMLFormElement | undefined>()
   let highlighter = $state.raw<((code: string) => Token[]) | undefined>()
   let tokens = $state.raw<Token[] | null>(null)
-  let frame = 0
+  let timer: ReturnType<typeof setTimeout> | undefined
+  let controller: AbortController | undefined
 
   function scheduleHighlight(text: string) {
     const fn = highlighter
     if (!fn) return
-    if (frame) cancelAnimationFrame(frame)
-    frame = requestAnimationFrame(() => {
-      frame = 0
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      timer = undefined
       tokens = fn(text)
-    })
+    }, 60)
   }
 
   onMount(() => {
@@ -60,15 +65,14 @@
     })
     return () => {
       alive = false
-      if (frame) cancelAnimationFrame(frame)
+      if (timer) clearTimeout(timer)
+      controller?.abort()
     }
   })
 
-  function isCompound(field: ParamField) {
-    return Array.isArray(field.default) && field.kind !== "choices"
-  }
-
   function reset() {
+    controller?.abort()
+    controller = undefined
     source = original.source
     preview = initial
     edits = {}
@@ -76,6 +80,14 @@
     failure = ""
     changed = false
     scheduleHighlight(source)
+  }
+
+  async function focusField(formEl: HTMLFormElement, fieldName: string) {
+    panel = "Parameters"
+    await tick()
+    const input = formEl.elements.namedItem(fieldName)
+    if (input instanceof HTMLElement) input.focus()
+    else if (input instanceof RadioNodeList && input[0] instanceof HTMLElement) input[0].focus()
   }
 
   function onKeydown(event: KeyboardEvent) {
@@ -89,88 +101,34 @@
     event.preventDefault()
     if (busy) return
     const fields = new FormData(event.currentTarget)
-    const params: Record<string, unknown> = {}
-    const values: string[] = []
+    let params: Record<string, unknown> = {}
+    let style: Record<string, unknown> = {}
+    let values: string[] = []
     failure = ""
     if (!edited) {
-      for (const field of paramFields) {
-        const { name } = field
-        const label = title(name.replace(/[A-Z]/g, (c) => " " + c.toLowerCase()))
-        if (field.kind === "bool") {
-          const checked = fields.get(name) === "on"
-          params[name] = checked
-          values.push(name + " " + checked)
-        } else if (field.kind === "choice" || field.kind === "enum" || field.kind === "paper") {
-          const raw = String(fields.get(name) ?? "")
-          params[name] = raw
-          values.push(name + " " + raw)
-        } else if (field.kind === "choices") {
-          const picked = fields.getAll(name).map(String)
-          params[name] = picked
-          values.push(name + " [" + picked.join(", ") + "]")
-        } else if (field.kind === "text" || field.kind === "font" || field.kind === "color") {
-          const raw = String(fields.get(name) ?? "")
-          params[name] = raw
-          values.push(name + " " + raw)
-        } else if (isCompound(field)) {
-          const raw = String(fields.get(name) ?? "").trim()
-          const nums = raw ? raw.split(",").map((part) => Number(part.trim())) : []
-          if (!nums.length || nums.some((n) => !Number.isFinite(n))) {
-            failure = label + " must be comma-separated numbers."
-            const input = event.currentTarget.elements.namedItem(name)
-            panel = "Parameters"
-            await tick()
-            if (input instanceof HTMLElement) input.focus()
-            return
-          }
-          params[name] = nums
-          values.push(name + " [" + nums.join(", ") + "]")
-        } else {
-          const value = Number(fields.get(name))
-          const bounds = field.range
-          if (
-            !fields.get(name) ||
-            !Number.isFinite(value) ||
-            (field.kind === "int" && !Number.isInteger(value)) ||
-            (bounds && (value < bounds[0] || value > bounds[1]))
-          ) {
-            failure =
-              label +
-              " must be " +
-              (field.kind === "int" ? "a whole number" : "a number") +
-              (bounds ? " from " + bounds.join(" to ") : "") +
-              "."
-            const input = event.currentTarget.elements.namedItem(name)
-            panel = "Parameters"
-            await tick()
-            if (input instanceof HTMLElement) input.focus()
-            return
-          }
-          params[name] = value
-          values.push(name + " " + value)
-        }
+      const parsed = parseForm(paramFields, styleFields, fields, edits)
+      if (!parsed.ok) {
+        failure = parsed.message
+        await focusField(event.currentTarget, parsed.fieldName)
+        return
       }
-      for (const [name, value] of Object.entries(edits)) {
-        if (typeof value === "number" && !Number.isFinite(value)) {
-          failure = title(name) + " must be a finite number."
-          const input = event.currentTarget.elements.namedItem(name)
-          panel = "Parameters"
-          await tick()
-          if (input instanceof HTMLElement) input.focus()
-          return
-        }
-        values.push(name + " " + value)
-      }
+      params = parsed.params
+      style = parsed.style
+      values = parsed.summary
     }
     busy = true
+    const current = new AbortController()
+    controller = current
     try {
       const { run } = await import("./sandbox")
-      preview = await run({ source, modules: original.modules, params, style: edited ? {} : { ...edits } })
+      preview = await run({ source, modules: original.modules, params, style }, current.signal)
       status = "Preview updated" + (values.length ? " · " + values.join(", ") : "")
       changed = false
     } catch (error) {
+      if (current.signal.aborted) return
       failure = error instanceof Error ? error.message : "Could not draw the example."
     } finally {
+      if (controller === current) controller = undefined
       busy = false
     }
   }
@@ -272,20 +230,22 @@
           <div hidden={edited}>
             <div class="fields">
               {#each paramFields as field (field.name)}
-                {@const name = field.name}
-                {@const label = title(name.replace(/[A-Z]/g, (c) => " " + c.toLowerCase()))}
-                {#if field.kind === "choices" && field.options}
+                {@const name = fieldKey("param", field.name)}
+                {@const label = fieldLabel(field.name)}
+                {@const inputKind = fieldInputKind(field)}
+                {@const options = choiceValues(field)}
+                {#if inputKind === "choices"}
                   <fieldset class="choices">
                     <legend class="choice-legend">{label}</legend>
-                    {#each field.options as option (option)}
+                    {#each options as option (option.value)}
                       <label class="choice-item">
                         <input
                           type="checkbox"
                           {name}
-                          value={option}
-                          defaultChecked={Array.isArray(field.default) && field.default.includes(option)}
+                          value={option.value}
+                          defaultChecked={Array.isArray(field.default) && field.default.includes(option.raw)}
                         />
-                        {option}
+                        {option.label}
                       </label>
                     {/each}
                   </fieldset>
@@ -296,28 +256,36 @@
                       {#if field.range}
                         <small>
                           {field.range.join("–")}
-                          {field.kind === "int" || field.kind === "num" ? "" : field.kind}
+                          {field.kind === "int" || field.kind === "num"
+                            ? ""
+                            : field.kind === "text"
+                              ? "chars"
+                              : field.kind}
                         </small>
                       {/if}
                     </span>
-                    {#if field.kind === "bool"}
+                    {#if inputKind === "checkbox"}
                       <input type="checkbox" {name} defaultChecked={Boolean(field.default)} />
-                    {:else if (field.kind === "choice" || field.kind === "enum" || field.kind === "paper") && field.options}
-                      <select {name} defaultValue={String(field.default)}>
-                        {#each field.options as option (option)}
-                          <option value={option}>{option}</option>
+                    {:else if inputKind === "select"}
+                      <select {name} defaultValue={choiceValue(field.default)}>
+                        {#each options as option (option.value)}
+                          <option value={option.value}>{option.label}</option>
                         {/each}
                       </select>
-                    {:else if field.kind === "color" && String(field.default).length === 7}
+                    {:else if inputKind === "color"}
                       <input type="color" {name} defaultValue={String(field.default)} />
-                    {:else if field.kind === "text" || field.kind === "font" || field.kind === "color"}
-                      <input type="text" {name} defaultValue={String(field.default)} />
-                    {:else if isCompound(field)}
+                    {:else if inputKind === "text"}
                       <input
                         type="text"
                         {name}
-                        defaultValue={(field.default as unknown as readonly unknown[]).join(", ")}
-                        required
+                        defaultValue={field.kind === "paper" ? choiceValue(field.default) : String(field.default ?? "")}
+                      />
+                    {:else if inputKind === "compound"}
+                      <input
+                        type="text"
+                        {name}
+                        defaultValue={(field.default as readonly unknown[]).join(", ")}
+                        required={field.kind !== "numbers"}
                       />
                     {:else}
                       <input
@@ -334,51 +302,58 @@
                 {/if}
               {/each}
               {#each styleFields as field (field.name)}
-                {@const name = field.name}
+                {@const name = fieldKey("style", field.name)}
+                {@const currentValue = edits[field.name] ?? field[scheme]}
+                {@const options = choiceValues(field)}
                 <label>
-                  {title(name)}
+                  {fieldLabel(field.name)}
                   {#if field.kind === "bool"}
                     <input
                       type="checkbox"
                       {name}
                       defaultChecked={Boolean(field[scheme])}
-                      checked={Boolean(edits[name] ?? field[scheme])}
-                      onchange={(event) => (edits[name] = event.currentTarget.checked)}
+                      checked={Boolean(currentValue)}
+                      onchange={(event) => (edits[field.name] = event.currentTarget.checked)}
                     />
-                  {:else if field.kind === "color" && String(field[scheme]).length === 7}
+                  {:else if field.kind === "color" && isHexColor(currentValue)}
                     <input
                       type="color"
                       {name}
                       defaultValue={String(field[scheme])}
-                      value={String(edits[name] ?? field[scheme])}
-                      oninput={(event) => (edits[name] = event.currentTarget.value)}
+                      value={String(currentValue)}
+                      oninput={(event) => (edits[field.name] = event.currentTarget.value)}
                     />
                   {:else if field.kind === "color"}
                     <input
                       type="text"
                       {name}
                       defaultValue={String(field[scheme])}
-                      value={String(edits[name] ?? field[scheme])}
-                      oninput={(event) => (edits[name] = event.currentTarget.value)}
+                      value={String(currentValue)}
+                      oninput={(event) => (edits[field.name] = event.currentTarget.value)}
                     />
-                  {:else if field.options}
+                  {:else if options.length}
                     <select
                       {name}
-                      value={String(edits[name] ?? field[scheme])}
-                      onchange={(event) => (edits[name] = event.currentTarget.value)}
+                      value={choiceValue(currentValue)}
+                      onchange={(event) => {
+                        const match = options.find((item) => item.value === event.currentTarget.value)
+                        if (match) edits[field.name] = match.raw as string | number | boolean
+                      }}
                     >
-                      {#each field.options as option (option)}
-                        <option value={option}>{option}</option>
+                      {#each options as option (option.value)}
+                        <option value={option.value}>{option.label}</option>
                       {/each}
                     </select>
                   {:else}
                     <input
                       type="number"
-                      step="any"
+                      min={field.range?.[0]}
+                      max={field.range?.[1]}
+                      step={field.step ?? "any"}
                       {name}
                       defaultValue={Number(field[scheme])}
-                      value={Number(edits[name] ?? field[scheme])}
-                      oninput={(event) => (edits[name] = event.currentTarget.valueAsNumber)}
+                      value={Number(currentValue)}
+                      oninput={(event) => (edits[field.name] = event.currentTarget.valueAsNumber)}
                     />
                   {/if}
                 </label>

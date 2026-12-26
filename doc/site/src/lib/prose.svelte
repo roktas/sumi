@@ -9,17 +9,17 @@
 
   function parseInline(input: string): Part[] {
     const parts: Part[] = []
-    const pattern = /\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*|`([^`]+)`/g
+    const pattern = /`([^`]+)`|\[([^\]]+)\]\(([^)]+)\)|\*\*([^*]+)\*\*/g
     let last = 0
     for (const match of input.matchAll(pattern)) {
       const start = match.index
       if (start > last) parts.push({ kind: "text", text: input.slice(last, start) })
-      if (match[1] !== undefined && match[2] !== undefined) {
-        parts.push({ kind: "link", label: match[1], href: match[2] })
-      } else if (match[3] !== undefined) {
-        parts.push({ kind: "strong", text: match[3] })
+      if (match[1] !== undefined) {
+        parts.push({ kind: "code", text: match[1] })
+      } else if (match[2] !== undefined && match[3] !== undefined) {
+        parts.push({ kind: "link", label: match[2], href: match[3] })
       } else if (match[4] !== undefined) {
-        parts.push({ kind: "code", text: match[4] })
+        parts.push({ kind: "strong", text: match[4] })
       }
       last = start + match[0].length
     }
@@ -40,7 +40,9 @@
       {#each parseInline(part.label) as inner, j (j)}
         {#if inner.kind === "code"}
           <code>{inner.text}</code>
-        {:else if inner.kind === "text" || inner.kind === "strong"}
+        {:else if inner.kind === "strong"}
+          <strong>{inner.text}</strong>
+        {:else if inner.kind === "text"}
           {inner.text}
         {/if}
       {/each}

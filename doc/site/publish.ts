@@ -12,9 +12,11 @@ const list = (items: string[]) => items.map((item) => "- " + item).join("\n")
 
 function rewriteTarget(href: string): string {
   if (/^https?:\/\//.test(href)) return href
-  const path = href.split("#")[0]!
-  if (path.startsWith("/examples/") && path.endsWith("/")) return site + path.slice(0, -1) + ".svgx"
-  if ((path.startsWith("/docs/") || path === "/api/") && path.endsWith("/")) return site + path + "index.md"
+  const hashIndex = href.indexOf("#")
+  const path = hashIndex < 0 ? href : href.slice(0, hashIndex)
+  const hash = hashIndex < 0 ? "" : href.slice(hashIndex)
+  if (path.startsWith("/examples/") && path.endsWith("/")) return site + path.slice(0, -1) + ".svgx" + hash
+  if ((path.startsWith("/docs/") || path === "/api/") && path.endsWith("/")) return site + path + "index.md" + hash
   return new URL(href, site).href
 }
 
@@ -84,7 +86,7 @@ export function publish(root: string, examples: { name: string; source: string }
       page.push("## " + part.title)
       if (part.lead?.length) {
         for (const paragraph of part.lead) page.push(rewriteLinks(paragraph))
-      } else {
+      } else if (part.text) {
         page.push(rewriteLinks(part.text))
       }
       if (part.code) page.push(code(part.language ?? "tsx", part.code))

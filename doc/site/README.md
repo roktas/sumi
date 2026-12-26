@@ -60,7 +60,7 @@ Keep its runnable examples there so agents can use them offline. The site copies
 and offers `/skills/sumi.tar.gz` for installation. The full text includes all references and example sources. Keep links
 in the skill relative so the same directory works in a checkout, in the package and on the site.
 
-The [Geometry guide](src/routes/docs/geometry/+page.svelte) renders the same prose stored in
+The [Geometry guide](src/routes/docs/[topic]/+page.svelte) renders the same prose stored in
 [guides.ts](src/lib/guides.ts) as the Markdown output, with interactive editors for
 [Bearings](../examples/bearings.svgx) and [Bézier](../examples/bezier.svgx). Keep the instructions and the example
 parameters in sync. The [site test](site.test.ts) runs the guide's code samples together in reading order. Keep each
@@ -68,15 +68,15 @@ sample usable with the declarations from the preceding samples.
 
 ## Edit and check examples
 
-Add a standalone SVGX file to [doc/examples](../examples). Use Style defaults for the light theme and a `dark` Profile
-for the dark theme. Keep mask colors that control visibility fixed. The build checks that the two profiles change the
-appearance and preserve the geometry. The preview, SVG tab and download use the selected theme. Without JavaScript, the
-preview and download follow the system setting.
+Add a standalone SVGX file to [doc/examples](../examples). Use Style defaults for the light Profile and a `dark` Profile
+for the dark Profile. Keep mask colors that control visibility fixed. The build checks that the two Profiles change the
+appearance and preserve the geometry. The preview, SVG tab and download use the selected Profile. Without JavaScript,
+the preview and download follow the system color scheme.
 
 Each example can use the Prelude, the Sumi root, math and geometry modules, and direct sibling SVGX imports such as
 `import { Logo, palette } from "logo"`. The Parameters tab in the source card shows inputs for scalar, boolean, choice,
 text, color and compound parameters. Select Run (or press `Ctrl/Cmd+Enter`) to apply changes. Explicit colors override
-both themes. Switching themes preserves edits. Edited source runs with its own defaults. Reset restores the original
+both Profiles. Switching Profiles preserves edits. Edited source runs with its own defaults. Reset restores the original
 source and values. The editor keeps changes in memory until the visitor resets the example or leaves the page.
 
 Keep sibling imports with the example when you run it outside the site. [Logos](../examples/logos.svgx) reads the height
@@ -89,7 +89,7 @@ The branch geometry in [Snowflake](../examples/snowflake.svgx) comes from
 [SVG Tutorial](https://svg-tutorial.com/svg/use).
 
 Run `npm run site:test` with Playwright Chromium installed. The build checks the API Reference against the Prelude and
-type-checks each usage. Browser tests compare downloads in both themes with `svgx`, check the parameter and source
+type-checks each usage. Browser tests compare downloads in both Profiles with `svgx`, check the parameter and source
 controls, and read an example with JavaScript disabled.
 
 ## Browser execution

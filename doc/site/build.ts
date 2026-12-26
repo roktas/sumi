@@ -36,17 +36,19 @@ assert.deepEqual(
 )
 const entries = []
 const { highlight, xml }: typeof import("./src/lib/highlight.ts") = await import(resolve(cwd, "src/lib/highlight.ts"))
-const listings: Record<string, { svgx: number[]; light: number[]; dark: number[] }> = {}
-const tokens: Token[] = []
-const indices = new Map<string, number>()
 
-// Share repeated tokens across the gallery without shipping the parsers to the landing page.
-function encode(source: string, parser?: typeof xml): number[] {
-  const ids = highlight(source, parser).map((token) =>
-    indices.getOrInsertComputed(JSON.stringify(token), () => tokens.push(token) - 1),
-  )
-  assert.equal(ids.map((id) => tokens[id]!.text).join(""), source)
-  return ids
+// Share repeated tokens inside each example listing without shipping the parsers to the gallery.
+function encodeListing(svgx: string, light: string, dark: string) {
+  const tokens: Token[] = []
+  const indices = new Map<string, number>()
+  const pack = (source: string, parser?: typeof xml) => {
+    const ids = highlight(source, parser).map((token) =>
+      indices.getOrInsertComputed(JSON.stringify(token), () => tokens.push(token) - 1),
+    )
+    assert.equal(ids.map((id) => tokens[id]!.text).join(""), source)
+    return ids
+  }
+  return { tokens, svgx: pack(svgx), light: pack(light, xml), dark: pack(dark, xml) }
 }
 
 function favicon(curve: string): string {
@@ -139,6 +141,8 @@ function collectUsages(source: string) {
 }
 
 mkdirSync(resolve(cwd, "static/examples"), { recursive: true })
+mkdirSync(resolve(cwd, "static/listings"), { recursive: true })
+let rosetteTokens: Token[] | undefined
 for (const file of files) {
   cpSync(resolve("doc/examples", file), resolve(cwd, "static/examples", file))
   const name = file.slice(0, -5)
@@ -153,12 +157,11 @@ for (const file of files) {
   const b = await hashes(dark, canvasOf(dark.original))
   assert.equal(a.geometryHash, b.geometryHash, file)
   assert.notEqual(a.styleHash, b.styleHash, file)
-  function saveDrawing(suffix: string, tree: typeof light) {
-    const { svg } = tree
-    writeFileSync(resolve(cwd, "static/examples/" + name + suffix + ".svg"), svg)
-    return encode(svg, xml)
-  }
-  listings[name] = { svgx: encode(source), light: saveDrawing("", light), dark: saveDrawing(".dark", dark) }
+  writeFileSync(resolve(cwd, "static/examples/" + name + ".svg"), light.svg)
+  writeFileSync(resolve(cwd, "static/examples/" + name + ".dark.svg"), dark.svg)
+  const packed = encodeListing(source, light.svg, dark.svg)
+  writeFileSync(resolve(cwd, "static/listings/" + name + ".json"), JSON.stringify(packed))
+  if (name === "rosette") rosetteTokens = packed.svgx.map((id) => packed.tokens[id]!)
   if (name === "logo") {
     const curve = light.ids.get("curve")?.attrs.d
     assert(curve, "logo.svgx must define #curve.")
@@ -169,21 +172,28 @@ for (const file of files) {
     source,
     params: Object.entries(example.params).map(([key, field]) => ({ name: key, ...field })),
     style: Object.entries(example.style).map(([key, field]) => {
-      const entry = field as { kind: string; default: unknown; options?: readonly string[] }
+      const entry = field as {
+        kind: string
+        default: unknown
+        choices?: readonly unknown[]
+        range?: readonly [number, number]
+        step?: number
+      }
       return {
         name: key,
         kind: entry.kind,
         light: entry.default,
         dark: profile[key] ?? entry.default,
-        ...(entry.options ? { options: entry.options } : {}),
+        ...(entry.choices ? { choices: entry.choices } : {}),
+        ...(entry.range ? { range: entry.range } : {}),
+        ...(entry.step !== undefined ? { step: entry.step } : {}),
       }
     }),
   })
 }
 const save = (name: string, data: unknown) =>
   writeFileSync(resolve(cwd, "src/lib/" + name + ".json"), JSON.stringify(data))
-save("listings", { listings, tokens })
-save("rosette", highlight(readFileSync("doc/examples/rosette.svgx", "utf8")))
+save("rosette", rosetteTokens ?? highlight(readFileSync("doc/examples/rosette.svgx", "utf8")))
 save("topics", publish(resolve(cwd, "static"), entries))
 const siblings = new Map(entries.map(({ name, source }) => ["./" + name + ".svgx", source]))
 save(

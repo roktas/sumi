@@ -11,19 +11,24 @@
   let mode = $state("Preview")
   let file = $derived("/examples/" + name)
   let format = $derived<"svgx" | "light" | "dark">(mode === "SVG" ? (theme.current ?? "light") : "svgx")
-  let loaded = $state.raw<{ format: "svgx" | "light" | "dark"; tokens: Token[] } | null>(null)
+  let loaded = $state.raw<{ name: string; format: "svgx" | "light" | "dark"; tokens: Token[] } | null>(null)
   let tokens = $derived(
-    mode === "Preview" ? null : loaded?.format === format ? loaded.tokens : peekListing(name, format),
+    mode === "Preview"
+      ? null
+      : loaded?.name === name && loaded.format === format
+        ? loaded.tokens
+        : peekListing(name, format),
   )
   let source = $derived(tokens ? tokens.map((token) => token.text).join("") : "")
 
   $effect(() => {
     if (mode === "Preview") return
+    const target = name
     const wanted = format
-    if (peekListing(name, wanted)) return
+    if (peekListing(target, wanted)) return
     let active = true
-    void listing(name, wanted).then((result) => {
-      if (active) loaded = { format: wanted, tokens: result }
+    void listing(target, wanted).then((result) => {
+      if (active) loaded = { name: target, format: wanted, tokens: result }
     })
     return () => {
       active = false
@@ -47,45 +52,7 @@
           aria-selected={mode === view}
           onclick={() => (mode = view)}
         >
-          {#if view === "Preview"}
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.3"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2.5" />
-              <circle cx="8" cy="8" r="1" fill="currentColor" />
-              <path d="m4 18 5-6 3 3 4-6 5 7" />
-            </svg>
-          {:else if view === "SVGX"}
-            <svg
-              viewBox="0 0 24 24"
-              width="20"
-              height="20"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2.3"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <use href="/examples/logo.svg#curve" transform="translate(2 2) scale(.333)" stroke-width="7" />
-              <use
-                href="/examples/logo.svg#curve"
-                transform="translate(22 2) scale(-.333 .333)"
-                stroke-width="7"
-                opacity=".48"
-              />
-            </svg>
-          {:else}
-            <Icon name="source" />
-          {/if}
+          <Icon name={view === "Preview" ? "preview" : view === "SVGX" ? "svgx" : "source"} />
         </button>
       {/each}
     </div>

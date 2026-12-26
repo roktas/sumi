@@ -427,7 +427,7 @@ targets. If no pair fails and coverage remains uncertain, report `needs-dom`.
 
 `hierarchy(primary, secondary, ratio)` compares the narrowest primary stroke with the widest secondary stroke. Supply
 selectors for stroked marks. `minContrast(ratio, background)` compares the relative luminance of each print swatch with
-the specified background. It accepts opaque three- or six-digit hexadecimal sRGB colors, `black`, and `white`. Other
+the specified background. It accepts CSS named colors and opaque three- or six-digit hexadecimal sRGB colors. Other
 swatches require more evidence. This Check compares the palette before compositing.
 
 Use `policy.compose(...policies)` to combine requirements. Built-in Checks with the same definition and thresholds can
@@ -492,8 +492,9 @@ removal or ambiguous match on side B is a violation.
 - **Element.** A `stableKey` such as `#frame` protects the element and its descendants. Compare corresponding geometric
   points, including control points, in document millimeters before display rounding. Use the largest Euclidean
   displacement. At most 0.01 mm passes. A 0.011 mm move fails. Compare path commands, arc flags, and connectivity as
-  topology. Changed topology fails even at equal bounds. Compare arc centers and axis vectors as geometry. Appearance
-  changes alone pass.
+  topology. Changed topology fails even at equal bounds. Compare arc centers and axis vectors as geometry. Also detect
+  geometry changes in referenced `mask` and `clip-path` resources and require resource evidence when either reference is
+  present. Appearance changes alone pass.
 - **Variant.** A `variantId` protects that cell against any change to either full digest. Resolve the same ID on both
   sides of a Matrix comparison. Comparing two different cells never substitutes one for the other.
 - **Scoped element.** A `variantId` followed by the `stableKey`, such as `front#cut_outline` or `front/svg/path[0]`,
@@ -560,8 +561,8 @@ type Vary<K extends string> = {
 }[K]
 
 type DragEvent<P> = {
-  readonly ptr: Point
-  readonly start: { readonly ptr: Point; readonly params: Readonly<P> }
+  readonly pointer: Point
+  readonly start: { readonly pointer: Point; readonly params: Readonly<P> }
   readonly delta: Point
 }
 
@@ -584,13 +585,13 @@ coordinates. For a curve, pass a [quadratic Bézier, cubic Bézier or arc](drawi
 SceneSnapshot.
 
 `<Handle />` resolves relative scope IDs (`./`, `../`), inherits enclosing `<g transform>` matrices so `at` and
-`DragEvent.ptr` stay in local coordinates, and fails `Validate` on duplicate handle IDs:
+`DragEvent.pointer` stay in local coordinates, and fails `Validate` on duplicate handle IDs:
 
 - **`vary` mode:** Names 1 or 2 distinct numeric `Param` keys without inverse math. Sumi solves drags via bounded,
   warm-started damped Gauss-Newton over forward evaluation, using continuous trials with final rounding for `int` and
   `step` parameters. If a Drawing requires an integer during a trial, the solver interpolates the Handle position
   between adjacent integer samples. It validates the final rounded value against the Drawing.
-- **`solve` mode:** Receives frozen drag `start` (`ptr` and `params`) plus `delta` to compute multi-parameter
+- **`solve` mode:** Receives frozen drag `start` (`pointer` and `params`) plus `delta` to compute multi-parameter
   constraints or locked ratios.
 - **Safety and thin clients:** `solveHandle` lives in `matrix` alongside `<Handle />`. Sumi validates runtime patches
   and clamps interactive results to `min`, `max`, `step`, and `int`. On singular transforms, non-finite results, or

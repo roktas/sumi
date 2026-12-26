@@ -63,7 +63,7 @@ requires an interior point. `by` is a displacement in document mm. No path query
 
 ## Operational flags
 
-- `render`: `--format svg|png`, `--proof [--paper NAME]`, `--crop X,Y,W,H[,ZOOM]`, `--precision N`, `--variant ID`,
+- `render`: `--format svg|png|pdf`, `--proof [--paper NAME]`, `--crop X,Y,W,H[,ZOOM]`, `--precision N`, `--variant ID`,
   `--matrix`, `--set`, `--style`, `--profile`, `--output`, `--overwrite`, `--jsonl`.
 - `verify`: `--policy print|plotter|laser|FILE`, `--checks FILE.json`, `--baseline REF --lock TARGET`, `--fix`,
   `--variant ID`, `--matrix`, `--set`, `--style`, `--profile`, `--precision`, `--output`, `--overwrite`, `--jsonl`.

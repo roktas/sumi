@@ -34,21 +34,26 @@ async function load() {
   return response.text()
 }
 
-export async function run(input: unknown) {
+export async function run(input: unknown, signal?: AbortSignal) {
+  signal?.throwIfAborted()
   const code = await (compiler ??= load().catch((error) => {
     compiler = undefined
     throw error
   }))
+  signal?.throwIfAborted()
   const sandbox = document.createElement("iframe")
   sandbox.hidden = true
   sandbox.sandbox.add("allow-scripts")
   const { port1, port2 } = new MessageChannel()
   let timer: number | undefined
+  let onAbort: (() => void) | undefined
   try {
     const pair = await new Promise<Pair>((resolve, reject) => {
+      onAbort = () => reject(signal?.reason ?? new DOMException("Run cancelled.", "AbortError"))
+      signal?.addEventListener("abort", onAbort, { once: true })
       timer = window.setTimeout(
         () => reject(new Error("Run stopped after five seconds. Check loops and repeat counts.")),
-        5000,
+        5500,
       )
       port1.addEventListener(
         "message",
@@ -69,6 +74,7 @@ export async function run(input: unknown) {
     const dark = pair.dark === pair.light ? light : await image(pair.dark)
     return { light, dark }
   } finally {
+    if (onAbort) signal?.removeEventListener("abort", onAbort)
     clearTimeout(timer)
     port1.close()
     sandbox.remove()

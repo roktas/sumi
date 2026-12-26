@@ -9,6 +9,7 @@ import * as matrix from "@elifba/sumi/matrix"
 import * as extension from "@elifba/sumi/extension"
 import * as audit from "@elifba/sumi/audit"
 import * as derender from "@elifba/sumi/derender"
+import * as sumiExport from "@elifba/sumi/export"
 import * as wire from "@elifba/sumi/wire"
 import * as jsx from "@elifba/sumi/jsx-runtime"
 import * as jsxDev from "@elifba/sumi/jsx-dev-runtime"
@@ -27,6 +28,7 @@ const libraries = new Map<string, unknown>([
   ["@elifba/sumi/extension", extension],
   ["@elifba/sumi/audit", audit],
   ["@elifba/sumi/derender", derender],
+  ["@elifba/sumi/export", sumiExport],
   ["@elifba/sumi/wire", wire],
   ["@elifba/sumi/jsx-runtime", jsx],
   ["@elifba/sumi/jsx-dev-runtime", jsxDev],
@@ -41,7 +43,10 @@ function execute(
 ): Record<string, unknown> {
   function load(path: string): unknown {
     if (libraries.has(path)) return libraries.get(path)
-    if (/^(?:\.\/)?[\w-]+$/.test(path)) path = "./" + path.replace(/^\.\//, "") + ".svgx"
+    if (!path.endsWith(".svgx") && /^(?:\.\.?\/)*[\w.-]+(?:\/[\w.-]+)*$/.test(path)) {
+      const normalized = "./" + path.replace(/^\.\//, "") + ".svgx"
+      if (Object.hasOwn(modules, normalized)) path = normalized
+    }
     if (!Object.hasOwn(modules, path)) throw new Error("Cannot import " + path + " in this example.")
     const loaded = cache.get(path)
     if (loaded) return loaded

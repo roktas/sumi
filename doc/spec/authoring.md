@@ -210,8 +210,9 @@ With `preserveAspectRatio="none"` and a 24 × 48 px viewport, the same length sp
 
 Declare appearance fields in `style`. For example,
 `style: { ink: color("navy"), weight: mm(0.5), opacity: percent(75) }` gives the body typed, opaque references in `s`.
-Use `s.ink` for `fill`, `stroke` or `stop-color`. Accept CSS color names and hexadecimal colors with or without `#`.
-Reject unknown names. Equivalent colors produce the same `styleHash`.
+Use `s.ink` for `fill`, `stroke` or `stop-color`. Accept CSS color names, hexadecimal colors with or without `#`, and
+`rgb()`/`rgba()`/`hsl()`/`hsla()` functional colors. Canonicalize accepted colors to lowercase `#rrggbb` or `#rrggbbaa`
+(dropping opaque `ff`). Reject unknown names. Equivalent colors produce the same `styleHash`.
 
 Use `StyleRefs<typeof style>` from `@elifba/sumi` to pass a set of Style references to a Component.
 [Orb](../examples/orb.svgx) uses a Profile to change the colors of a radial gradient. Run

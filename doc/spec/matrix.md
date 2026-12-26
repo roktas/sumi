@@ -81,7 +81,8 @@ below. The source and output digests are illustrative.
   "precision": 4,
   "params": { "cols": 15, "rows": 10, "slant": 55, "step": 5, "unit": 6, "frameWidth": 0.6 },
   "profile": "outlined",
-  "style": { ".minor": { "strokeWidth": 0.16, "opacity": 0.6 }, ".frame": { "stroke": "#1e40af" } },
+  "style": {},
+  "rules": { ".minor": { "strokeWidth": 0.16, "opacity": 0.6 }, ".frame": { "stroke": "#1e40af" } },
   "provenance": {
     "drawing": "copperplate.tsx",
     "sourceSha256": "8a48ea9f5ceb1b6bb2596568b48c3f6c55ed7c6de2b169b44d19bb696ae079b3",
@@ -123,9 +124,9 @@ directly, without the projection wrapper or SVG rounding.
   the host resolves for the render. Include each path once. Use the SHA-256 of each file's original bytes. Use POSIX
   paths relative to the entry directory and sort by path in UTF-16 code unit order. A host with virtual sources supplies
   equivalent logical paths and bytes. Exclude the output path and temporary checkout root.
-- `inputsSha256` covers `[variantId, params, profile, style, precision]` with the effective serialized inputs and `null`
-  for a standalone Drawing's absent cell ID. Keep full numeric precision. A Param edit smaller than the rounding
-  increment can leave the output digests unchanged.
+- `inputsSha256` covers `[variantId, params, profile, rules, precision]` with the effective serialized inputs and `null`
+  for a standalone Drawing's absent cell ID. Append `style` when that map is nonempty. Keep full numeric precision. A
+  Param edit smaller than the rounding increment can leave the output digests unchanged.
 
 Record both fingerprints in the SceneSnapshot and its Provenance when available. For a Matrix cell also record the
 zero-based `renderOrderIndex` in Provenance after exclusion. The index follows expansion order even when a host renders
@@ -169,7 +170,8 @@ rejects conflicting `drawing`, `drawings`, and `render` fields:
 | `assembly`   | Physically coupled parts sharing `params`                        | Explicit `kind: "assembly"`                    | Laser Box (`front`, `back`, `left`, `right`, `bottom`, `lid`)                                                       | Cross-part geometry constraints (`material` kerf fit between `slot` and `tab`)        |
 
 A single `Matrix` engine normalizes inferred `kind` once and supports all three models without forcing assemblies or
-collections into artificial grids.
+collections into artificial grids. Both `render` and `assembly` matrices accept an optional `unit?: Unit` (defaulting to
+`"mm"`) for hydrating length Params.
 
 Call `matrix(options).expand(limit)` to read `kind`, `limit`, `axes`, `rules`, `cells`, and the optional
 `sharedSummary`. The default limit is 10,000 candidates before exclusion. Expansion computes identities and Rule targets
